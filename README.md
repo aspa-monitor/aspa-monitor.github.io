@@ -59,7 +59,7 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   (`site/assets/aspa.js`, client in `site/assets/bgpkit.js`; ASes with ASPA, the day's path verdicts in BGPKIT's five buckets, top invalid
   customer/provider pairs, and the ASPA of any AS). Replaced by this project's own verdicts once aspa-validation
   publishes them.
-  The "Top invalid customer / provider pairs" list has a Customer AS from choice: India (default), AP region or World,
+  The "Top invalid customer - provider pairs" list has a Customer AS from choice: India (default), AP region or World,
   on the customer AS (the network that published the ASPA; the provider can be anywhere), most invalid paths first,
   20 shown with "Show all" (`site/assets/pairregions.js`). It lists every pair from this portal's own feeds, computed
   hourly by aspa-validation (`pipeline/validation.py` -> `data/validation/invalid_pairs.json`; only side "origin",
