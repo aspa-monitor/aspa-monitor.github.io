@@ -95,6 +95,15 @@ class TestPairDetails(unittest.TestCase):
         self.assertEqual(b[17]["pairs"]["58717-153759"]["paths"][0], ["151704 153759 58717 24342", 2, ["route-views8_AS151704"]])
         self.assertEqual(len(b[92]["pairs"]["153292-140148"]["routes"]), 1)
 
+    def test_breadth_counts_and_order(self):
+        b = validation.details_docs(self.RAW, self.PAIRS, 0)
+        pairs = validation.add_breadth({**self.PAIRS, "fields": list(validation.FIELDS)}, b)
+        self.assertEqual(pairs["fields"][-2:], ["prefixes", "origins"])
+        by = {(p[0], p[1]): p for p in pairs["pairs"]}
+        self.assertEqual(by[(58717, 153759)][-2:], [3, 2])  # 3 distinct prefixes; origins 24342 and 58717
+        self.assertEqual(by[(153292, 140148)][-2:], [1, 1])
+        self.assertEqual(pairs["pairs"][0][0], 58717)  # most prefixes first
+
     def test_prefix_counts_kept_only_when_sane(self):
         raw = json.loads(json.dumps(self.RAW))
         raw["pairs"]["58717-153759"]["prefixes"] = {"115.127.0.0/17": [4, 3], "115.127.0.0/18": [1, 1], "103.1.0.0/24": [2, 1]}

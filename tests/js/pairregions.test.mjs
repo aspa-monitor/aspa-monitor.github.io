@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, allocatedBy, PAGE_SIZE } from "../../site/assets/pairregions.js";
+import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, allocatedBy, PAGE_SIZE, prefixRows } from "../../site/assets/pairregions.js";
 
 const doc = { cc: { IN: [[9583, 3], [133000, 10]], JP: [[173, 1]], AU: [[1221, 1]] } };
 const row = (customer_asn) => ({ customer_asn });
@@ -75,4 +75,27 @@ test("allocatedBy: an NIR under APNIC (IRINN) or the registry itself", () => {
   assert.deepEqual(allocatedBy(9829, "apnic", apnic), { name: "APNIC", nir: false });
   assert.deepEqual(allocatedBy(3333, "ripencc", apnic), { name: "RIPE NCC", nir: false });
   assert.deepEqual(allocatedBy(153292, "apnic", null), { name: "APNIC", nir: false }); // no APNIC file
+});
+
+test("pairsIn sorts on prefixes, then feeds, then origin ASes when the counts are there", () => {
+  const rows = [
+    { customer_asn: 1, invalid_paths: 757, prefixes: 40, feeds: 1, origins: 3 },
+    { customer_asn: 2, invalid_paths: 18, prefixes: 40, feeds: 10, origins: 1 },
+    { customer_asn: 3, invalid_paths: 900, prefixes: 5, feeds: 17, origins: 9 },
+  ];
+  assert.deepEqual(pairsIn(rows, "world", null).map((r) => r.customer_asn), [2, 1, 3]);
+  // Without prefix counts (details didn't load): invalid paths as before.
+  const old = rows.map(({ prefixes, ...r }) => r);
+  assert.deepEqual(pairsIn(old, "world", null).map((r) => r.customer_asn), [3, 1, 2]);
+});
+
+test("prefixRows: one row per prefix with its feeds, invalid/seen and paths through the pair", () => {
+  const d = { paths: [["7018 174 140148 153292", 3, ["rrc00_AS7018"]], ["174 140148 153292", 2, ["route-views8_AS174"]]],
+    routes: [["161.248.124.0/24", "rrc00_AS7018", 0], ["161.248.125.0/24", "rrc00_AS7018", 0], ["161.248.124.0/24", "route-views8_AS174", 1]],
+    prefixes: { "161.248.124.0/24": [16, 7], "161.248.125.0/24": [16, 7] } };
+  const rows = prefixRows(d);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], { prefix: "161.248.124.0/24", seenInvalid: [16, 7], feeds: ["rrc00_AS7018", "route-views8_AS174"],
+    paths: ["7018 174 140148 153292", "174 140148 153292"] });
+  assert.equal(prefixRows({ ...d, prefixes: undefined })[1].seenInvalid, null);
 });

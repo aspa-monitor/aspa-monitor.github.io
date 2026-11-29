@@ -60,13 +60,14 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   customer/provider pairs, and the ASPA of any AS). Replaced by this project's own verdicts once aspa-validation
   publishes them.
   The "Top invalid customer - provider pairs" list has a Customer AS from choice: India (default), AP region or World,
-  on the customer AS (the network that published the ASPA; the provider can be anywhere), most invalid paths first,
+  on the customer AS (the network that published the ASPA; the provider can be anywhere). With our own data the
+  columns are Prefixes (distinct prefixes whose paths break at this hop; sorted on), Origin ASes and Feeds, which don't
+  grow just because feeds are added (invalid paths and routes do, so they are only in the details),
   20 shown with "Show all" (`site/assets/pairregions.js`). It lists every pair from this portal's own feeds, computed
   hourly by aspa-validation (`pipeline/validation.py` -> `data/validation/invalid_pairs.json`; only side "origin",
   where the customer sent the route to a provider its ASPA doesn't list; regions from the customer's country and
-  registry in that file). With our own data each row expands: clicking "Invalid paths" lists the AS paths behind the
-  pair (the customer -> provider hop highlighted, routes, feeds) and clicking "Routes" lists every route (prefix, linked to
-  /lookup/, feed, path, and per prefix "invalid/seen" distinct paths when aspa-validation provides it), 10 rows a
+  registry in that file). With our own data each row expands from its Prefixes number: one row per prefix (linked to
+  /lookup/, its feeds, the AS paths through the pair with the customer -> provider hop highlighted, and per prefix "invalid/seen" distinct paths when aspa-validation provides it), 10 rows a
   page; each expanded pair says who allocated the customer AS (APNIC directly, or an NIR under APNIC such as IRINN,
   from APNIC's extended delegated statistics). The list itself is 10 pairs a page, with short AS names (aspa-validation's invalid_pair_details.json.gz -> `data/validation/pairs/
   <customer % 100>.json`, used only when it matches the pairs file and aspa-validation reports no mismatch). If that file is missing, it falls back to BGPKIT's top 200 pairs for the day with regions

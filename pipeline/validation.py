@@ -179,6 +179,23 @@ def details_docs(raw: dict, pairs: dict, mismatched, bad_prefix_counts=0) -> dic
     return buckets
 
 
+def add_breadth(pairs: dict, buckets: dict) -> dict:
+    """Add to each pair row its distinct prefixes and distinct origin ASes (from the details), as fields "prefixes" and
+    "origins". Unlike invalid paths and routes, these don't grow just because more feeds (more collector peers) are added.
+    The list is then sorted by prefixes, then feeds, then origins (all descending)."""
+    details = {k: v for b in buckets.values() for k, v in b["pairs"].items()}
+    fields = pairs["fields"] + ["prefixes", "origins"]
+    rows = []
+    for p in pairs["pairs"]:
+        d = details[f"{p[0]}-{p[1]}"]
+        prefixes = len({r[0] for r in d["routes"]})
+        origins = len({path.split()[-1] for path, _routes, _feeds in d["paths"]})
+        rows.append(p + [prefixes, origins])
+    at = {f: i for i, f in enumerate(fields)}
+    rows.sort(key=lambda r: (-r[at["prefixes"]], -r[at["feeds"]], -r[at["origins"]], -r[at["invalid_paths"]], r[0], r[1]))
+    return {**pairs, "fields": fields, "pairs": rows}
+
+
 def build_details(work: Path, out: Path) -> bool:
     """Write data/validation/pairs/; False (nothing written) when missing, mismatched or not matching the pairs."""
     src, pairs_file = (work / "invalid_pair_details.json.gz", out / "invalid_pairs.json") if work else (None, None)
@@ -201,6 +218,9 @@ def build_details(work: Path, out: Path) -> bool:
         data = json.dumps(doc, separators=(",", ":")).encode()
         (dest / f"{i}.json").write_bytes(data)
         total += len(data)
+    # The list itself gets each pair's distinct prefixes and origin ASes, which the page shows and sorts on.
+    pairs = add_breadth(json.loads(pairs_file.read_text()), buckets)
+    pairs_file.write_bytes(json.dumps(pairs, separators=(",", ":"), ensure_ascii=False).encode())
     print(f"aspa-validation pair details: {sum(len(b['pairs']) for b in buckets.values())} pairs, {total / 1e6:.1f} MB")
     return True
 

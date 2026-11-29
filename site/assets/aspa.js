@@ -2,7 +2,7 @@
 // until aspa-validation publishes this site's own verdicts (client and 30-minute cache in bgpkit.js).
 import { fillNames } from "./asnames.js";
 import { api } from "./bgpkit.js";
-import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, regionIndex }
+import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixRows, regionIndex }
   from "./pairregions.js";
 import { formatIST } from "./timefmt.js";
 
@@ -114,13 +114,16 @@ function detailTable(d, view, c, p, page) {
       <tbody>${pg.rows.map(([path, routes, feeds]) => `<tr><td data-label="AS path">${pathHtml(path, c, p)}</td><td class="num" data-label="Routes">${int(routes)}</td>
         <td data-label="Feeds">${feeds.map(feedLabel).join(", ")}</td></tr>`).join("")}</tbody></table></div>${pager(pg, d.paths.length, data)}`;
   }
-  // Per prefix, when aspa-validation provides it: how many of the prefix's distinct paths (all feeds) are ASPA invalid.
-  const pp = d.prefixes || null;
-  const pg = pageOf(d.routes, page);
-  return `<div class="detail-scroll"><table class="list detail"><thead><tr><th>Prefix</th>${pp ? '<th class="num" title="distinct AS paths seen for this prefix in all feeds that are ASPA invalid">Paths ASPA invalid</th>' : ""}<th>Feed</th><th>AS path</th></tr></thead>
-    <tbody>${pg.rows.map(([prefix, feed, i]) => `<tr><td data-label="Prefix"><a href="/lookup/?q=${encodeURIComponent(prefix)}&amp;source=${encodeURIComponent(feed)}">${esc(prefix)}</a></td>
-      ${pp ? `<td class="num" data-label="Paths ASPA invalid">${pp[prefix] ? `${int(pp[prefix][1])}/${int(pp[prefix][0])}` : "—"}</td>` : ""}
-      <td data-label="Feed">${feedLabel(feed)}</td><td data-label="AS path">${pathHtml(d.paths[i]?.[0], c, p)}</td></tr>`).join("")}</tbody></table></div>${pager(pg, d.routes.length, data)}`;
+  // One row per prefix: how many of its distinct paths (all feeds) are ASPA invalid, which feeds saw it break here,
+  // and the invalid paths through this pair.
+  const rows = prefixRows(d);
+  const pg = pageOf(rows, page);
+  const pp = rows.some((r) => r.seenInvalid);
+  return `<div class="detail-scroll"><table class="list detail"><thead><tr><th>Prefix</th>${pp ? '<th class="num" title="distinct AS paths seen for this prefix in all feeds that are ASPA invalid">Paths ASPA invalid</th>' : ""}<th>Feeds</th><th>AS paths through this pair</th></tr></thead>
+    <tbody>${pg.rows.map((r) => `<tr><td data-label="Prefix"><a href="/lookup/?q=${encodeURIComponent(r.prefix)}&amp;source=${encodeURIComponent(r.feeds[0])}">${esc(r.prefix)}</a></td>
+      ${pp ? `<td class="num" data-label="Paths ASPA invalid">${r.seenInvalid ? `${int(r.seenInvalid[1])}/${int(r.seenInvalid[0])}` : "—"}</td>` : ""}
+      <td data-label="Feeds">${r.feeds.map(feedLabel).join(", ")}</td>
+      <td data-label="AS paths">${r.paths.map((x) => `<div>${pathHtml(x, c, p)}</div>`).join("")}</td></tr>`).join("")}</tbody></table></div>${pager(pg, rows.length, data)}`;
 }
 
 /** Open (or switch, or close) the details row under a pair's row. */
@@ -129,7 +132,7 @@ async function showDetails(btn, page = 1) {
   const tr = btn.closest("tbody").querySelector(`tr[data-pair="${c}-${p}"]`);
   let row = tr.nextElementSibling?.classList.contains("pair-detail") ? tr.nextElementSibling : null;
   const buttons = tr.querySelectorAll(".pair-open");
-  if (row && row.dataset.view === view && btn.classList.contains("pair-open")) { // same number again: close
+  if (row && btn.classList.contains("pair-open")) { // the row's number again: close, whichever view is showing
     row.remove();
     buttons.forEach((b) => b.setAttribute("aria-expanded", "false"));
     return;
@@ -149,11 +152,14 @@ async function showDetails(btn, page = 1) {
     const [doc] = await Promise.all([loadShard(shard), loadFeedNames()]);
     const d = doc.pairs[key];
     if (!d) { cell.innerHTML = '<p class="muted">No details for this pair in this hour\'s data.</p>'; return; }
-    const title = view === "paths" ? `${int(d.paths.length)} invalid AS path${d.paths.length === 1 ? "" : "s"}`
-      : `${int(d.routes.length)} route${d.routes.length === 1 ? "" : "s"} (each prefix seen by each feed)`;
+    const nPrefixes = new Set(d.routes.map((r) => r[0])).size;
+    const tabs = [["prefixes", `${int(nPrefixes)} prefix${nPrefixes === 1 ? "" : "es"}`], ["paths", `${int(d.paths.length)} AS path${d.paths.length === 1 ? "" : "s"}`]]
+      .map(([v, t]) => `<button type="button" class="detail-view${v === view ? " on" : ""}" data-c="${esc(c)}" data-p="${esc(p)}" data-view="${v}"
+        aria-pressed="${v === view}">${t}</button>`).join("");
+    const title = `<span class="detail-tabs">${tabs}</span>`;
     const own = pairsState.own?.find((r) => String(r.customer_asn) === c && String(r.provider_asn) === p);
     const alloc = allocatedBy(c, own?.rir, pairsState.apnic);
-    cell.innerHTML = `<p class="small"><strong>${title}</strong> behind AS${esc(c)} → AS${esc(p)}.
+    cell.innerHTML = `<p class="small">${title} behind AS${esc(c)} → AS${esc(p)}.
       <span class="alloc-tag" title="who allocated AS${esc(c)}: an NIR (National Internet Registry) under APNIC, or the registry itself">Allocated by
         <strong>${esc(alloc.name)}</strong>${alloc.nir ? " (NIR, under APNIC)" : ""}</span>
       <span class="muted">The highlighted hop is where AS${esc(c)} sent the route to AS${esc(p)}, which its ASPA does not list.</span></p>
@@ -164,7 +170,7 @@ async function showDetails(btn, page = 1) {
 }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest(".pair-open, .pager-btn[data-c]");
+  const b = e.target.closest(".pair-open, .pager-btn[data-c], .detail-view");
   if (!b) return;
   e.preventDefault();
   showDetails(b, b.classList.contains("pager-btn") ? Number(b.dataset.page) : 1);
@@ -178,17 +184,21 @@ const pairsState = { own: null, ownDoc: null, bgpkit: null, index: null, apnic: 
 try { pairsState.region = localStorage.getItem(REGION_KEY) || "IN"; } catch { /* storage blocked */ }
 
 function pairsTable(rows, own) {
-  const extra = own ? ["Routes", "Feeds"] : ["Observations"];
-  // Own data: the Invalid paths and Routes numbers open the pair's details (detailsRow) under the row.
-  const open = (r, view, n) => `<button type="button" class="pair-open" data-c="${esc(r.customer_asn)}" data-p="${esc(r.provider_asn)}"
-    data-view="${view}" aria-expanded="false" title="Show the ${view === "paths" ? "invalid AS paths" : "routes"} behind this pair">${int(n)} <span aria-hidden="true">▸</span></button>`;
-  return `<table class="list stack pairs-table"><thead><tr><th>Customer AS</th><th>Provider AS seen</th>
-    <th class="num">Invalid paths</th>${extra.map((h) => `<th class="num">${h}</th>`).join("")}<th>Check</th></tr></thead><tbody>${rows.map((r) =>
+  // Own data with prefix counts: Prefixes (opens the details), Origin ASes and Feeds, none of which grows just
+  // because feeds are added. Without them (details didn't load): invalid paths and routes. BGPKIT: its counts.
+  const breadth = own && rows.every((r) => r.prefixes != null);
+  const open = (r, n) => `<button type="button" class="pair-open" data-c="${esc(r.customer_asn)}" data-p="${esc(r.provider_asn)}"
+    data-view="prefixes" aria-expanded="false" title="Show the prefixes and AS paths behind this pair">${int(n)} <span aria-hidden="true">▸</span></button>`;
+  const feeds = (r) => `<td class="num" data-label="Feeds" title="feeds that saw at least one of these invalid paths">${int(r.feeds)} of ${int(pairsState.ownDoc.feeds_total)}</td>`;
+  const head = breadth ? '<th class="num" title="distinct prefixes whose paths break at this hop">Prefixes</th><th class="num" title="distinct origin ASes of those prefixes">Origin ASes</th><th class="num">Feeds</th>'
+    : own ? '<th class="num">Invalid paths</th><th class="num">Routes</th><th class="num">Feeds</th>'
+      : '<th class="num">Invalid paths</th><th class="num">Observations</th>';
+  const cells = (r) => (breadth ? `<td class="num" data-label="Prefixes">${open(r, r.prefixes)}</td><td class="num" data-label="Origin ASes">${int(r.origins)}</td>${feeds(r)}`
+    : own ? `<td class="num" data-label="Invalid paths">${int(r.invalid_paths)}</td><td class="num" data-label="Routes">${int(r.routes)}</td>${feeds(r)}`
+      : `<td class="num" data-label="Invalid paths">${int(r.invalid_paths)}</td><td class="num" data-label="Observations">${int(r.invalid_observations)}</td>`);
+  return `<table class="list stack pairs-table"><thead><tr><th>Customer AS</th><th>Provider AS seen</th>${head}<th>Check</th></tr></thead><tbody>${rows.map((r) =>
     `<tr data-pair="${esc(r.customer_asn)}-${esc(r.provider_asn)}"><td data-label="Customer">${asChip(r.customer_asn)}</td><td data-label="Provider">${asChip(r.provider_asn)}</td>
-      <td class="num" data-label="Invalid paths">${own ? open(r, "paths", r.invalid_paths) : int(r.invalid_paths)}</td>
-      ${own ? `<td class="num" data-label="Routes">${open(r, "routes", r.routes)}</td><td class="num" data-label="Feeds"
-        title="feeds that saw at least one of these invalid paths">${int(r.feeds)} of ${int(pairsState.ownDoc.feeds_total)}</td>`
-        : `<td class="num" data-label="Observations">${int(r.invalid_observations)}</td>`}
+      ${cells(r)}
       <td data-label="Check"><a href="#asn=${esc(r.customer_asn)}" class="show-aspa" data-asn="${esc(r.customer_asn)}">ASPA</a> ·
         <a href="${RADAR}${esc(r.provider_asn)}-${esc(r.customer_asn)}" target="_blank" rel="noopener">Radar</a></td></tr>`).join("")}
     </tbody></table>`;
@@ -212,9 +222,11 @@ function renderPairs() {
   if (own) {
     const d = pairsState.ownDoc;
     about = `${int(rows.length)} pairs${where}, from every path in this portal's ${int(d.feeds_total)} RIS and RouteViews feeds ` +
-      `(${int(d.paths_verified)} paths verified), routing data as of ${esc(formatIST(new Date(d.as_of)))}; most invalid paths first. ` +
+      `(${int(d.paths_verified)} paths verified), routing data as of ${esc(formatIST(new Date(d.as_of)))}. ` +
       "A pair is listed where the customer sent the route to a provider its ASPA doesn't list, and that is where the path " +
-      "breaks ASPA. \"Routes\" counts each prefix seen by each feed.";
+      "breaks ASPA. " + (rows.every((r) => r.prefixes != null)
+        ? "Most prefixes first: \"Prefixes\" counts the distinct prefixes whose paths break at this hop and \"Origin ASes\" the networks that originate them; neither grows just because the portal adds feeds. Click a number of prefixes for the prefixes and AS paths."
+        : "Most invalid paths first; \"Routes\" counts each prefix seen by each feed.");
   } else {
     about = `${int(rows.length)} of BGPKIT's top ${int(all.length)} pairs worldwide for ${esc(fmtDate(pairsState.bgpkit.snapshot_date))}${where}, ` +
       "ordered by invalid paths. This portal's own list did not load, so these are BGPKIT's." +

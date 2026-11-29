@@ -40,17 +40,41 @@ export function ownPairs(doc) {
     customer_asn: p[at.customer], provider_asn: p[at.provider], invalid_paths: p[at.invalid_paths],
     routes: p[at.routes], feeds: p[at.feeds], first_observed: p[at.first_observed],
     cc: p[at.customer_cc], rir: p[at.customer_rir],
+    // Distinct prefixes and origin ASes behind the pair (from the details; absent when they didn't load).
+    prefixes: at.prefixes == null ? undefined : p[at.prefixes], origins: at.origins == null ? undefined : p[at.origins],
   }));
 }
 
 /** Region tests on the own rows' customer country / registry (same values as aspa-validation's hygiene). */
 export const OWN_INDEX = { IN: (r) => r.cc === "IN", AP: (r) => r.rir === "apnic" };
 
-/** Rows whose customer is in the region, most invalid paths first (then routes, or BGPKIT's observations). */
+/**
+ * Rows whose customer is in the region. Own rows with prefix counts: most prefixes first, then feeds, then origin
+ * ASes (these don't grow just because feeds are added). Otherwise most invalid paths first (then routes, or
+ * BGPKIT's observations).
+ */
 export function pairsIn(rows, region, index) {
   const keep = region === "world" || !index ? rows : rows.filter((r) => index[region]?.(r));
   const second = (r) => r.routes ?? r.invalid_observations ?? 0;
-  return [...keep].sort((a, b) => b.invalid_paths - a.invalid_paths || second(b) - second(a));
+  const byBreadth = (a, b) => b.prefixes - a.prefixes || b.feeds - a.feeds || b.origins - a.origins || b.invalid_paths - a.invalid_paths;
+  const byPaths = (a, b) => b.invalid_paths - a.invalid_paths || second(b) - second(a);
+  return [...keep].sort(keep.every((r) => r.prefixes != null) && keep.length ? byBreadth : byPaths);
+}
+
+/**
+ * A pair's details as one row per prefix: [{prefix, seenInvalid: [seen, invalid] | null, feeds: [...],
+ * paths: [path, ...]}], in the details' route order (by path, then prefix), each prefix once.
+ */
+export function prefixRows(d) {
+  const by = new Map();
+  for (const [prefix, feed, i] of d.routes) {
+    if (!by.has(prefix)) by.set(prefix, { prefix, seenInvalid: d.prefixes?.[prefix] || null, feeds: [], paths: [] });
+    const row = by.get(prefix);
+    if (!row.feeds.includes(feed)) row.feeds.push(feed);
+    const path = d.paths[i]?.[0];
+    if (path && !row.paths.includes(path)) row.paths.push(path);
+  }
+  return [...by.values()];
 }
 
 
