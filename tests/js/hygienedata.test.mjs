@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summaryRows, inScope, groupCounts, byCountry, missingLists, shardOf, GROUPS, GROUP_ORDER, RIRS }
+import { summaryRows, inScope, groupCounts, byCountry, missingLists, notInAspa, shardOf, GROUPS, GROUP_ORDER, RIRS }
   from "../../site/assets/hygienedata.js";
 
 const doc = {
@@ -49,4 +49,23 @@ test("missingLists: weak-only cases apart; strongest evidence, then largest shar
   assert.deepEqual(weak.map((i) => i.asn), [17747]);
   assert.equal(confirmed[1].providers[0].feeds, 10);
   assert.equal(shardOf(141476), 76);
+});
+
+test("ASPA Look Up: upstreams seen but not in the ASPA, providers to add first", () => {
+  const observed = [
+    { asn: 1, rel: "provider", declared: true, share: 0.5, feeds: 17, evidence: "strong" },
+    { asn: 2, rel: "provider", declared: false, share: 0.1, feeds: 3, evidence: "weak" },
+    { asn: 3, rel: "provider", declared: false, share: 0.05, feeds: 17, evidence: "strong" },
+    { asn: 4, rel: "unknown", declared: false, share: 0.2, feeds: 9, evidence: "partial" },
+    { asn: 5, rel: "peer", declared: false, share: 0.01, feeds: 1, evidence: "weak" },
+    { asn: 6, rel: "customer", declared: false, share: 0.3, feeds: 2, evidence: "weak" },
+    { asn: 7, rel: "provider", declared: false, share: 0.2, feeds: 17, evidence: "strong" },
+    { asn: 8, declared: false, share: 0.02, feeds: 1, evidence: "weak" },
+  ];
+  const r = notInAspa(observed, [1, 7]); // AS7 is in today's ASPA (BGPKIT), though the hygiene hour had it missing
+  assert.deepEqual(r.add.map((o) => o.asn), [3, 2]);
+  assert.deepEqual(r.check.map((o) => o.asn), [4, 8]);
+  assert.deepEqual(r.other.map((o) => o.asn), [6, 5]);
+  assert.deepEqual(notInAspa(undefined), { add: [], check: [], other: [] });
+  assert.deepEqual(notInAspa(observed.slice(0, 1)), { add: [], check: [], other: [] });
 });

@@ -511,4 +511,12 @@ table.prov-table tr.not-seen td:first-child { box-shadow: inset 3px 0 0 var(--ch
 .seen-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .seen-badge { display: inline-block; font-size: 0.78em; font-weight: 750; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
 .seen-badge.yes { color: var(--card); background: var(--v-valid); } /* card colour: white on light themes, dark on dark ones */
+.seen-badge.add { color: var(--card); background: var(--v-invalid); }
+.seen-badge.add.weak { color: var(--v-invalid); background: transparent; border: 1px solid var(--v-invalid); }
+.seen-badge.check { color: var(--warn); border: 1px solid var(--warn); }
+table.prov-table tr.is-missing td:first-child { box-shadow: inset 3px 0 0 var(--v-invalid); }
+table.miss-table td:first-child { width: 34%; }
+h3.prov-summary { font-size: 1rem; margin-top: 22px; }
+.miss-other { margin: 10px 0; }
+.miss-other summary { cursor: pointer; color: var(--muted); font-size: 0.9em; }
 .seen-badge.no { color: var(--muted); background: var(--chip); border: 1px solid var(--chip-line); }

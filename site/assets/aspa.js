@@ -5,6 +5,7 @@ import { api } from "./bgpkit.js";
 import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixRows, regionIndex,
   registryIndex }
   from "./pairregions.js";
+import { notInAspa } from "./hygienedata.js";
 import { formatIST } from "./timefmt.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
@@ -294,14 +295,55 @@ async function seenProviders(asn) {
     const a = shard?.[String(Number(asn))];
     if (!a) return null;
     const observed = new Map((a.observed || []).map((o) => [o.asn, o]));
-    return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), observed, feeds: summary?.feeds_total ?? "",
+    return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), observed, all: a.observed || [], feeds: summary?.feeds_total ?? "",
       asOf: summary?.as_of ? formatIST(new Date(summary.as_of)) : "" };
   } catch { return null; }
 }
 
+const shareText = (x) => (x == null ? "" : x < 0.001 ? "under 0.1%" : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`);
+const REL = { provider: "provider", peer: "peer", customer: "customer", unknown: "not known" };
+
+/**
+ * Upstreams our feeds saw this AS send routes to that its ASPA does not list (from the hygiene data), so the
+ * holder can see which ASes to add. CAIDA providers first ("Add to ASPA"), then pairs CAIDA can't classify
+ * ("Check"); peers and customers are folded away, since they usually need no ASPA entry.
+ */
+function missingTable(asn, providers, seen) {
+  const { add, check, other } = notInAspa(seen.all, providers);
+  const advice = (o) => {
+    if (o.rel === "provider") {
+      return o.evidence === "weak"
+        ? '<span class="seen-badge add weak">Add to ASPA?</span> <span class="muted small">seen by few feeds; check it is a provider</span>'
+        : '<span class="seen-badge add">Add to ASPA</span> <span class="muted small">a provider not listed: routes through it are ASPA invalid</span>';
+    }
+    if (o.rel === "peer" || o.rel === "customer") {
+      return `<span class="muted small">usually no change: a ${esc(o.rel)} needs no ASPA entry</span>`;
+    }
+    return '<span class="seen-badge check">Check</span> <span class="muted small">relationship not known; add it if it is a provider</span>';
+  };
+  const row = (o) => `<tr class="${o.rel === "provider" ? "is-missing" : ""}"><td data-label="Upstream">${asChip(o.asn)}</td>
+    <td data-label="CAIDA relationship">${esc(REL[o.rel] || o.rel || "not known")}</td>
+    <td data-label="In our feeds"><span class="small">by ${int(o.feeds)} of ${int(seen.feeds)} feeds · ${shareText(o.share)} of the routes
+      AS${esc(asn)} sends upstream</span></td>
+    <td data-label="Suggestion"><div class="seen-cell">${advice(o)}</div></td></tr>`;
+  const head = '<thead><tr><th>Upstream</th><th>CAIDA relationship</th><th>In our feeds</th><th>Suggestion</th></tr></thead>';
+  const main = [...add, ...check];
+  const parts = [add.length && `${int(add.length)} provider${add.length === 1 ? "" : "s"} to add`,
+    check.length && `${int(check.length)} to check`, other.length && `${int(other.length)} peer${other.length === 1 ? "" : "s"} or customer${other.length === 1 ? "" : "s"}`]
+    .filter(Boolean);
+  return `<h3 class="prov-summary">Seen in our feeds, not in the ASPA</h3>
+    ${!main.length && !other.length ? `<p class="small"><span class="seen-badge yes">✓</span> Every upstream our feeds saw AS${esc(asn)}
+      send routes to is in its ASPA.</p>` : `<p class="small">${parts.join(" · ")}</p>`}
+    ${main.length ? `<table class="list stack prov-table miss-table">${head}<tbody>${main.map(row).join("")}</tbody></table>` : ""}
+    ${other.length ? `<details class="miss-other"><summary>${int(other.length)} upstream${other.length === 1 ? "" : "s"} CAIDA calls a peer or
+      customer (usually no change)</summary><table class="list stack prov-table miss-table">${head}<tbody>${other.map(row).join("")}</tbody></table></details>` : ""}
+    <p class="muted small">Relationships are CAIDA's AS relationship inference. An upstream seen by few feeds (weak evidence) may be a
+      short-lived or leaked path, so check it before adding.</p>`;
+}
+
 /** The providers of an ASPA as a table: provider, and whether our feeds saw it as the AS's upstream (with how much). */
 function providersTable(asn, providers, seen) {
-  const share = (x) => (x == null ? "" : x < 0.001 ? "under 0.1%" : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`);
+  const share = shareText;
   const info = (p) => {
     if (!seen || !seen.byAsn.has(p)) return { rank: 2, html: '<span class="muted small">no data this hour</span>' };
     if (!seen.byAsn.get(p)) {
@@ -346,11 +388,12 @@ async function showAspa(asn) {
     out.innerHTML = `<div class="aspa-card">
       <div class="aspa-head">${asChip(asn)} <span class="muted small">ASPA in the ${esc(tas)} RPKI · since ${esc(fmtDate(since))}</span></div>
       ${as0 ? `<p><strong>AS0 only:</strong> AS${esc(asn)} declares that it has no upstream providers, so any path where
-        it appears to have a provider is invalid.</p>`
+        it appears to have a provider is invalid.</p>${seen ? missingTable(asn, [], seen) : ""}`
         : `${providersTable(asn, providers.filter((p) => p !== 0), seen)}
           ${seen ? `<p class="muted small">"Seen": our ${int(seen.feeds)} RIS and RouteViews feeds saw at least one route that
             AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.
-            <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>` : ""}`}
+            <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>
+            ${missingTable(asn, providers, seen)}` : ""}`}
       <p class="muted small"><a href="${RADAR}${esc(asn)}" target="_blank" rel="noopener">Check paths through AS${esc(asn)} on Cloudflare Radar →</a></p>
     </div>`;
     fillNames(out);

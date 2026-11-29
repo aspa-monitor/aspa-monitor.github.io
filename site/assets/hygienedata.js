@@ -73,4 +73,24 @@ export function missingLists(rows, missingByAsn) {
   };
 }
 
+/**
+ * Upstreams our feeds saw for one AS (its hygiene entry's observed[]) that its ASPA does not list, for /aspa/'s
+ * "ASPA Look Up". providers: the ASPA's providers as shown there (an upstream in it is never listed here).
+ * Returns {add, check, other}: add = CAIDA calls the upstream a provider (add it to the ASPA); check = CAIDA has no
+ * relationship for the pair; other = CAIDA calls it a peer or customer (usually no ASPA change). Each list: strongest
+ * evidence first, then the largest share of routes, then the AS number.
+ */
+export function notInAspa(observed, providers = []) {
+  const listed = new Set(providers.map(Number));
+  const rows = (observed || []).filter((o) => !o.declared && !listed.has(Number(o.asn)));
+  const order = (a, b) => (EVIDENCE_RANK[a.evidence] ?? 3) - (EVIDENCE_RANK[b.evidence] ?? 3) || (b.share ?? 0) - (a.share ?? 0)
+    || a.asn - b.asn;
+  const other = (o) => o.rel === "peer" || o.rel === "customer";
+  return {
+    add: rows.filter((o) => o.rel === "provider").sort(order),
+    check: rows.filter((o) => o.rel !== "provider" && !other(o)).sort(order),
+    other: rows.filter(other).sort(order),
+  };
+}
+
 export const shardOf = (asn) => Number(asn) % 100;

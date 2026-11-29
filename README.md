@@ -58,7 +58,10 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
 - `/aspa/` — ASPA statistics, interim: fetched live in the browser from the free [BGPKIT API](https://bgpkit.com/api)
   (`site/assets/aspa.js`, client in `site/assets/bgpkit.js`; ASes with ASPA, the day's path verdicts in BGPKIT's five buckets, top invalid
   customer/provider pairs, and "ASPA Look Up" for any AS, whose providers are tagged "seen" or "not seen" as the AS's
-  upstream in this portal's own feeds, from aspa-validation's hygiene data). Replaced by this project's own verdicts once aspa-validation
+  upstream in this portal's own feeds, from aspa-validation's hygiene data; below them, "Seen in our feeds, not in the ASPA"
+  lists the upstreams our feeds saw that the ASPA leaves out, so the holder knows what to add: CAIDA providers first
+  ("Add to ASPA", or "Add to ASPA?" when only a few feeds saw it), then upstreams CAIDA can't classify ("Check"), and
+  peers or customers folded away since they usually need no entry; `notInAspa` in `site/assets/hygienedata.js`). Replaced by this project's own verdicts once aspa-validation
   publishes them.
   The "Top invalid customer - provider pairs" list has a Customer AS from choice: India (default), AP region or World,
   on the customer AS (the network that published the ASPA; the provider can be anywhere). With our own data the
