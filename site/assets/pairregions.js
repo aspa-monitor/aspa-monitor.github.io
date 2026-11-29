@@ -114,3 +114,19 @@ export function allocatedBy(asn, rir, apnicDoc) {
   }
   return { name: RIR_NAMES[rir] || (rir ? String(rir).toUpperCase() : "unknown"), nir: false };
 }
+
+/**
+ * An index that names each ASN's allocating registry: an APNIC NIR (IRINN, JPNIC, ...) from apnic.json "nir" first,
+ * else the RIR from rir.json (NRO combined stats). Returns (asn) -> {name, nir} | null (not delegated / no data).
+ */
+export function registryIndex(rirDoc, apnicDoc) {
+  const nirs = Object.entries(apnicDoc?.nir || {}).map(([name, r]) => [name, sorted(r)]);
+  const rirs = Object.entries(rirDoc?.rir || {}).map(([rir, r]) => [RIR_NAMES[rir] || rir.toUpperCase(), sorted(r)]);
+  if (!nirs.length && !rirs.length) return null;
+  return (asn) => {
+    const a = Number(asn);
+    for (const [name, r] of nirs) if (inRanges(a, r)) return { name, nir: true };
+    for (const [name, r] of rirs) if (inRanges(a, r)) return { name, nir: false };
+    return null;
+  };
+}

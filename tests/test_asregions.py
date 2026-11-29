@@ -52,5 +52,24 @@ class TestNir(unittest.TestCase):
         self.assertNotIn("JPNIC", got["nir"])
 
 
+class TestNro(unittest.TestCase):
+    def test_registry_ranges_from_nro_stats(self):
+        text = "\n".join([
+            "2|nro|20261128|776791|19821213|20261128|+0000",
+            "nro|*|asn|*|117861|summary",
+            "iana|ZZ|asn|0|1|20140311|reserved|ietf|iana",
+            "arin|US|asn|1|1|20010920|assigned|x|e-stats",
+            "arin|US|asn|2|2|20010920|assigned|x|e-stats",
+            "ripencc|NL|asn|3333|1|19930901|allocated|x|e-stats",
+            "apnic|IN|asn|9829|1|20020801|allocated|x|e-stats",
+            "lacnic|BR|asn|28000|1|20020801|available|x|e-stats",
+            "arin|US|ipv4|8.0.0.0|16777216|19921201|allocated|x|e-stats",
+        ])
+        got = asregions.parse_nro(text)
+        self.assertEqual(got["date"], "20261128")
+        self.assertEqual(got["rir"], {"arin": [[1, 3]], "ripencc": [[3333, 1]], "apnic": [[9829, 1]]})
+        self.assertEqual(got["asns"], 5)
+
+
 if __name__ == "__main__":
     unittest.main()

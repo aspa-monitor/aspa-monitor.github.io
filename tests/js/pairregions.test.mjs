@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, allocatedBy, PAGE_SIZE, prefixRows } from "../../site/assets/pairregions.js";
+import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, allocatedBy, PAGE_SIZE, prefixRows, registryIndex } from "../../site/assets/pairregions.js";
 
 const doc = { cc: { IN: [[9583, 3], [133000, 10]], JP: [[173, 1]], AU: [[1221, 1]] } };
 const row = (customer_asn) => ({ customer_asn });
@@ -103,4 +103,17 @@ test("prefixRows: one row per prefix with its feeds, invalid/seen and paths thro
   assert.deepEqual(rows[0], { prefix: "161.248.124.0/24", seenInvalid: [16, 7], feeds: ["rrc00_AS7018", "route-views8_AS174"],
     paths: ["7018 174 140148 153292", "174 140148 153292"] });
   assert.equal(prefixRows({ ...d, prefixes: undefined })[1].seenInvalid, null);
+});
+
+test("registryIndex: an APNIC NIR first, then the RIR", () => {
+  const reg = registryIndex({ rir: { apnic: [[9829, 1], [153203, 100]], ripencc: [[3333, 1]], arin: [[7018, 1]] } },
+    { nir: { IRINN: [[153203, 100]] } });
+  assert.deepEqual(reg(153292), { name: "IRINN", nir: true });
+  assert.deepEqual(reg(9829), { name: "APNIC", nir: false });
+  assert.deepEqual(reg("3333"), { name: "RIPE NCC", nir: false });
+  assert.deepEqual(reg(7018), { name: "ARIN", nir: false });
+  assert.equal(reg(64512), null); // not delegated (private use)
+  assert.equal(registryIndex(null, null), null);
+  // Without the NRO file, only the NIR tags.
+  assert.deepEqual(registryIndex(null, { nir: { IRINN: [[153203, 100]] } })(153292), { name: "IRINN", nir: true });
 });

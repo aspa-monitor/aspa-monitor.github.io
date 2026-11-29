@@ -500,3 +500,6 @@ table.list tr.pair-detail > td { font-family: var(--sans); }
   border-radius: 999px; border: 1px solid; }
 .seen-tag.yes { color: var(--v-valid); border-color: color-mix(in srgb, var(--v-valid) 50%, transparent); }
 .seen-tag.no { color: var(--muted); border-color: var(--chip-line); }
+.reg-tag { font-family: var(--sans); font-size: 0.7em; font-weight: 700; letter-spacing: 0.02em; padding: 0 6px;
+  border-radius: 999px; border: 1px solid var(--chip-line); color: var(--muted); white-space: nowrap; align-self: center; }
+.reg-tag.nir { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--accent-soft); }

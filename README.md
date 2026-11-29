@@ -88,6 +88,9 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   previews (`site/assets/logo-512.png`, the `og:image`).
 - AS names are shown short everywhere: the organisation part after "HANDLE - " (`shortName` / `fillNames` in
   `site/assets/asnames.js`), with the full registered name in the tooltip.
+  On /aspa/ (the pairs list and ASPA Look Up) each AS name is followed by a registry tag: the APNIC NIR that allocated it
+  (IRINN, JPNIC, KRNIC, TWNIC, CNNIC, IDNIC, VNNIC; from APNIC's extended delegated statistics) or else its RIR (from the
+  NRO combined delegated stats: `pipeline/asregions.py download-nro` -> `data/asregions/rir.json`).
 - Colour themes: Auto (follows the system), Daylight, Midnight, Ocean, Sand. Picker in the header (`site/assets/theme.js`),
   saved in `localStorage`; theme colours are CSS variables per `[data-theme]` in `site/assets/style.css`.
 

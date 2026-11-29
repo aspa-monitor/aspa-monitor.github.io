@@ -10,6 +10,9 @@ The extended file's opaque-id names the holder: an NIR's ASN blocks all carry th
 id holding the most ASN records there is taken as that NIR (e.g. IRINN for India).
 
     python -m pipeline.asregions download --out work/delegated-apnic-extended-latest
+    python -m pipeline.asregions download-nro --out work/nro-delegated-stats
+Also data/asregions/rir.json = {"source", "date", "built", "asns", "rir": {"apnic": [[first ASN, count], ...], ...}}:
+the registry of every delegated ASN (NRO combined stats), for the registry tag after AS names.
 """
 import argparse
 import json
@@ -94,14 +97,75 @@ def build(src: Path, out: Path) -> bool:
     return True
 
 
+NRO_URL = "https://ftp.ripe.net/pub/stats/ripencc/nro-stats/latest/nro-delegated-stats"
+RIRS = ("afrinic", "apnic", "arin", "lacnic", "ripencc")
+MIN_NRO_ASNS = 80000  # sanity check: the NRO file lists ~118k delegated ASNs (2026)
+
+
+def download_nro(out: Path) -> None:
+    req = urllib.request.Request(NRO_URL, headers={"User-Agent": "aspa-monitor-portal"})
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        data = resp.read()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    print(f"downloaded {NRO_URL}: {len(data) / 1e6:.1f} MB")
+
+
+def parse_nro(text: str) -> dict:
+    """NRO combined delegated stats -> {"date": ..., "rir": {rir: [[first ASN, count], ...]}, "asns": n} (ASNs only)."""
+    date, rows = None, []
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        p = line.strip().split("|")
+        if date is None and len(p) >= 4 and p[0].isdigit():
+            date = p[2]
+            continue
+        if len(p) >= 7 and p[2] == "asn" and p[0] in RIRS and p[3].isdigit() and p[4].isdigit() \
+                and p[6] in ("allocated", "assigned"):
+            rows.append((int(p[3]), int(p[4]), p[0]))
+    rows.sort()
+    by, total = {}, 0
+    for start, count, rir in rows:
+        ranges = by.setdefault(rir, [])
+        if ranges and ranges[-1][0] + ranges[-1][1] == start:
+            ranges[-1][1] += count
+        else:
+            ranges.append([start, count])
+        total += count
+    return {"date": date, "rir": by, "asns": total}
+
+
+def build_nro(src: Path, out: Path) -> bool:
+    """Write data/asregions/rir.json (the registry of every delegated ASN, for the registry tag after AS names);
+    False (nothing written) if the file is missing or looks wrong."""
+    if not src or not src.exists():
+        print(f"warning: {src} missing; AS names get no registry tag")
+        return False
+    parsed = parse_nro(src.read_bytes().decode("utf-8", errors="replace"))
+    if parsed["asns"] < MIN_NRO_ASNS or set(parsed["rir"]) != set(RIRS):
+        print(f"warning: only {parsed['asns']} ASNs in {src}; skipping the registry tags")
+        return False
+    out.mkdir(parents=True, exist_ok=True)
+    doc = {"source": NRO_URL, "date": parsed["date"], "built": now_ist(), "asns": parsed["asns"], "rir": parsed["rir"]}
+    data = json.dumps(doc, separators=(",", ":")).encode()
+    (out / "rir.json").write_bytes(data)
+    print(f"NRO ASNs: {parsed['asns']} in {len(parsed['rir'])} registries, {len(data) / 1e3:.0f} kB")
+    return True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("download")
     d.add_argument("--out", type=Path, required=True)
+    n = sub.add_parser("download-nro")
+    n.add_argument("--out", type=Path, required=True)
     args = ap.parse_args(argv)
     if args.cmd == "download":
         download(args.out)
+    elif args.cmd == "download-nro":
+        download_nro(args.out)
     return 0
 
 

@@ -2,7 +2,8 @@
 // until aspa-validation publishes this site's own verdicts (client and 30-minute cache in bgpkit.js).
 import { fillNames } from "./asnames.js";
 import { api } from "./bgpkit.js";
-import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixRows, regionIndex }
+import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixRows, regionIndex,
+  registryIndex }
   from "./pairregions.js";
 import { formatIST } from "./timefmt.js";
 
@@ -17,7 +18,24 @@ const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { 
 
 function asChip(asn) {
   return `<span class="asn" data-asn="${esc(asn)}">` +
-    `<span class="asnum">AS${esc(asn)}</span><span class="asname"></span></span>`;
+    `<span class="asnum">AS${esc(asn)}</span><span class="asname"></span><span class="reg-tag" hidden></span></span>`;
+}
+
+// Registry tag after AS names: who allocated the ASN (an APNIC NIR such as IRINN, or the RIR).
+const registriesP = Promise.all([getJson("/data/asregions/rir.json"), getJson("/data/asregions/apnic.json")])
+  .then(([rir, apnic]) => registryIndex(rir, apnic));
+
+async function fillRegistry(root) {
+  const reg = await registriesP;
+  if (!reg) return;
+  for (const t of root.querySelectorAll(".asn > .reg-tag[hidden]")) {
+    const r = reg(t.parentElement.dataset.asn);
+    if (!r) continue;
+    t.textContent = r.name;
+    t.className = `reg-tag${r.nir ? " nir" : ""}`;
+    t.title = r.nir ? `allocated by ${r.name}, a National Internet Registry under APNIC` : `allocated by ${r.name}`;
+    t.hidden = false;
+  }
 }
 
 // BGPKIT's five path buckets, in their order. Text labels always go with the colour.
@@ -245,6 +263,7 @@ function renderPairs() {
     b.addEventListener("click", () => { pairsState.page = Number(b.dataset.page); renderPairs(); $("#pairs").scrollIntoView({ block: "start" }); });
   }
   fillNames($("#pairs"));
+  fillRegistry($("#pairs"));
 }
 
 async function getJson(url) {
@@ -317,6 +336,7 @@ async function showAspa(asn) {
       <p class="muted small"><a href="${RADAR}${esc(asn)}" target="_blank" rel="noopener">Check paths through AS${esc(asn)} on Cloudflare Radar →</a></p>
     </div>`;
     fillNames(out);
+    fillRegistry(out);
   } catch (e) {
     out.innerHTML = `<p class="error">BGPKIT did not answer (${esc(e.message)}). Try again in a minute.</p>`;
   }
