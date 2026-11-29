@@ -64,7 +64,7 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   on the customer AS (the network that published the ASPA; the provider can be anywhere). With our own data the
   columns are Prefixes (distinct prefixes whose paths break at this hop; sorted on), Origin ASes and Feeds, which don't
   grow just because feeds are added (invalid paths and routes do, so they are only in the details),
-  20 shown with "Show all" (`site/assets/pairregions.js`). It lists every pair from this portal's own feeds, computed
+  10 pairs a page (`site/assets/pairregions.js`). It lists every pair from this portal's own feeds, computed
   hourly by aspa-validation (`pipeline/validation.py` -> `data/validation/invalid_pairs.json`; only side "origin",
   where the customer sent the route to a provider its ASPA doesn't list; regions from the customer's country and
   registry in that file). With our own data each row expands from its Prefixes number: one row per prefix (linked to
@@ -87,7 +87,8 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   (letters drawn as strokes, no font), with PNG copies for phones (`site/apple-touch-icon.png`, 180 px) and link
   previews (`site/assets/logo-512.png`, the `og:image`).
 - AS names are shown short everywhere: the organisation part after "HANDLE - " (`shortName` / `fillNames` in
-  `site/assets/asnames.js`), with the full registered name in the tooltip.
+  `site/assets/asnames.js`), cut to at most 28 characters at a word break with "…" (`clipName`, `NAME_MAX`), with
+  the full registered name in the tooltip. Graph boxes fit the name to the box width instead.
   On /aspa/ (the pairs list and ASPA Look Up) each AS name is followed by a registry tag: the APNIC NIR that allocated it
   (IRINN, JPNIC, KRNIC, TWNIC, CNNIC, IDNIC, VNNIC; from APNIC's extended delegated statistics) or else its RIR (from the
   NRO combined delegated stats: `pipeline/asregions.py download-nro` -> `data/asregions/rir.json`).

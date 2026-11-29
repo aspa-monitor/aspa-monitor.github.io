@@ -26,6 +26,22 @@ export function shortName(name) {
   return s.replace(/,\s*[A-Z]{2}$/, "").trim() || String(name || "");
 }
 
+/** Longest AS name shown in chips and tables (characters); longer names end in "…", full name in the tooltip. */
+export const NAME_MAX = 28;
+
+/**
+ * A name cut to at most max characters (the "…" included), at a word break when one falls in the second half,
+ * without trailing spaces or punctuation before the "…". Shorter names come back unchanged.
+ */
+export function clipName(name, max = NAME_MAX) {
+  const s = String(name || "");
+  if (s.length <= max) return s;
+  let cut = s.slice(0, max - 1);
+  const sp = cut.lastIndexOf(" ");
+  if (s[max - 1] !== " " && sp >= max / 2) cut = cut.slice(0, sp); // the cut falls inside a word: drop that word
+  return cut.replace(/[\s,.;:&(\-]+$/, "") + "…";
+}
+
 export const SOURCE_LABEL = { ripestat: "RIPEstat", backup: "RIPE NCC AS names list (backup)" };
 
 const pending = new Map(); // asn -> Promise<{name, source}>
@@ -122,8 +138,8 @@ export function asName(asn) {
 
 /**
  * Fill every [data-asn] element's .asname child under root. Names are shown short everywhere on the site: the
- * organisation part after "HANDLE - " (shortName); the full registered name stays in the tooltip. {short: false} for
- * the full name.
+ * organisation part after "HANDLE - " (shortName), cut to NAME_MAX characters (clipName); the full registered name
+ * stays in the tooltip. {short: false} for the full name.
  */
 export function fillNames(root, { short = true } = {}) {
   for (const el of root.querySelectorAll("[data-asn]")) {
@@ -132,7 +148,7 @@ export function fillNames(root, { short = true } = {}) {
     if (!target || target.dataset.filled) continue;
     target.dataset.filled = "1";
     asName(asn).then(({ name, source }) => {
-      target.textContent = (short ? shortName(name) : name) || "";
+      target.textContent = (short ? clipName(shortName(name)) : name) || "";
       if (name) {
         el.title = `AS${asn} ${name}` + (SOURCE_LABEL[source] ? ` (name from ${SOURCE_LABEL[source]})` : "");
         if (source === "backup") target.classList.add("backup");
