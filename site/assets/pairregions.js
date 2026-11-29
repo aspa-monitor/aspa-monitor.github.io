@@ -36,13 +36,17 @@ export function regionIndex(doc) {
 export function ownPairs(doc) {
   if (!doc || doc.schema_version !== 1 || !Array.isArray(doc.pairs) || !Array.isArray(doc.fields)) return null;
   const at = Object.fromEntries(doc.fields.map((f, i) => [f, i]));
-  return doc.pairs.map((p) => ({
-    customer_asn: p[at.customer], provider_asn: p[at.provider], invalid_paths: p[at.invalid_paths],
-    routes: p[at.routes], feeds: p[at.feeds], first_observed: p[at.first_observed],
-    cc: p[at.customer_cc], rir: p[at.customer_rir],
-    // Distinct prefixes and origin ASes behind the pair (from the details; absent when they didn't load).
-    prefixes: at.prefixes == null ? undefined : p[at.prefixes], origins: at.origins == null ? undefined : p[at.origins],
-  }));
+  return doc.pairs.map((p) => {
+    const r = {
+      customer_asn: p[at.customer], provider_asn: p[at.provider], invalid_paths: p[at.invalid_paths],
+      routes: p[at.routes], feeds: p[at.feeds], first_observed: p[at.first_observed],
+      cc: p[at.customer_cc], rir: p[at.customer_rir],
+    };
+    // Distinct prefixes and origin ASes behind the pair: only when the build had the details.
+    if (at.prefixes != null) r.prefixes = p[at.prefixes];
+    if (at.origins != null) r.origins = p[at.origins];
+    return r;
+  });
 }
 
 /** Region tests on the own rows' customer country / registry (same values as aspa-validation's hygiene). */

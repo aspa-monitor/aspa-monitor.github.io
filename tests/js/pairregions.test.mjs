@@ -45,6 +45,11 @@ test("ownPairs reads the portal's own file; regions come from the customer's cou
   assert.deepEqual(pairsIn(own, "IN", OWN_INDEX).map((r) => r.customer_asn), [153292]);
   assert.deepEqual(pairsIn(own, "AP", OWN_INDEX).map((r) => r.customer_asn), [58717, 153292]);
   assert.deepEqual(pairsIn(own, "world", OWN_INDEX).map((r) => r.customer_asn), [58717, 207841, 153292]); // tie: routes
+  // With the breadth fields the build adds.
+  const wide = ownPairs({ schema_version: 1, fields: ["customer", "provider", "invalid_paths", "routes", "feeds", "first_observed",
+    "customer_cc", "customer_rir", "prefixes", "origins"], pairs: [[17747, 45117, 14, 160, 7, null, "IN", "apnic", 27, 2]] });
+  assert.equal(wide[0].prefixes, 27);
+  assert.equal(wide[0].origins, 2);
   assert.equal(ownPairs({ schema_version: 2, fields: [], pairs: [] }), null);
   assert.equal(ownPairs(null), null);
 });
