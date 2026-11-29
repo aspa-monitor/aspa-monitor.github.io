@@ -120,8 +120,12 @@ export function asName(asn) {
   return pending.get(asn);
 }
 
-/** Fill every [data-asn] element's .asname child under root ({short: true}: the organisation part, as in the graph). */
-export function fillNames(root, { short = false } = {}) {
+/**
+ * Fill every [data-asn] element's .asname child under root. Names are shown short everywhere on the site: the
+ * organisation part after "HANDLE - " (shortName); the full registered name stays in the tooltip. {short: false} for
+ * the full name.
+ */
+export function fillNames(root, { short = true } = {}) {
   for (const el of root.querySelectorAll("[data-asn]")) {
     const asn = Number(el.dataset.asn);
     const target = el.querySelector(".asname");

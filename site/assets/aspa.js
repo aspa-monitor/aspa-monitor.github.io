@@ -244,7 +244,7 @@ function renderPairs() {
   for (const b of $("#pairs").querySelectorAll('.pager-btn[data-list="pairs"]')) {
     b.addEventListener("click", () => { pairsState.page = Number(b.dataset.page); renderPairs(); $("#pairs").scrollIntoView({ block: "start" }); });
   }
-  fillNames($("#pairs"), { short: true }); // the organisation part of "HANDLE - Organisation", as in the path graph
+  fillNames($("#pairs"));
 }
 
 async function getJson(url) {
@@ -267,6 +267,21 @@ async function loadPairs() {
   }
 }
 
+/** {byAsn: Map provider -> seen, feeds, asOf} from the hygiene data for this customer, or null. */
+async function seenProviders(asn) {
+  try {
+    const [shard, summary] = await Promise.all([
+      getJson(`/data/validation/hygiene/asn/${Number(asn) % 100}.json`), getJson("/data/validation/hygiene/summary.json")]);
+    const a = shard?.[String(Number(asn))];
+    if (!a) return null;
+    return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), feeds: summary?.feeds_total ?? "",
+      asOf: summary?.as_of ? formatIST(new Date(summary.as_of)) : "" };
+  } catch { return null; }
+}
+const seenTag = (seen, p) => (!seen || !seen.byAsn.has(p) ? ""
+  : seen.byAsn.get(p) ? '<span class="seen-tag yes" title="seen as this AS\'s upstream in our feeds">seen</span>'
+    : '<span class="seen-tag no" title="not seen as this AS\'s upstream in our feeds (allowed; often a backup)">not seen</span>');
+
 async function showAspa(asn) {
   const out = $("#aspa-result");
   if (!/^\d+$/.test(asn) || Number(asn) < 1 || Number(asn) > 4294967295) {
@@ -284,6 +299,8 @@ async function showAspa(asn) {
       return;
     }
     const providers = [...new Set(current.map((r) => r.provider_asn))].sort((a, b) => a - b);
+    // Was each provider seen as this AS's upstream in our own feeds? (aspa-validation's hygiene, same hour's data.)
+    const seen = await seenProviders(asn);
     const tas = [...new Set(current.map((r) => r.ta))].join(", ");
     const since = current.map((r) => r.first_seen).sort()[0];
     const as0 = providers.length === 1 && providers[0] === 0;
@@ -292,7 +309,11 @@ async function showAspa(asn) {
       ${as0 ? `<p><strong>AS0 only:</strong> AS${esc(asn)} declares that it has no upstream providers, so any path where
         it appears to have a provider is invalid.</p>`
         : `<p>${providers.length} authorised provider${providers.length === 1 ? "" : "s"}:</p>
-          <div class="path">${providers.filter((p) => p !== 0).map(asChip).join("")}</div>`}
+          <div class="path">${providers.filter((p) => p !== 0).map((p) => `<span class="prov">${asChip(p)}${seenTag(seen, p)}</span>`).join("")}</div>
+          ${seen ? `<p class="muted small">"Seen" means our ${int(seen.feeds)} RIS and RouteViews feeds saw at least one route that
+            AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.
+            "Not seen" is allowed: often a backup link, or one our feeds don't see.
+            <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>` : ""}`}
       <p class="muted small"><a href="${RADAR}${esc(asn)}" target="_blank" rel="noopener">Check paths through AS${esc(asn)} on Cloudflare Radar →</a></p>
     </div>`;
     fillNames(out);

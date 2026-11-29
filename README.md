@@ -57,7 +57,8 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   [asn.txt](https://ftp.ripe.net/ripe/asnames/asn.txt) (all RIRs), shown in italics and cached for 1 day.
 - `/aspa/` — ASPA statistics, interim: fetched live in the browser from the free [BGPKIT API](https://bgpkit.com/api)
   (`site/assets/aspa.js`, client in `site/assets/bgpkit.js`; ASes with ASPA, the day's path verdicts in BGPKIT's five buckets, top invalid
-  customer/provider pairs, and the ASPA of any AS). Replaced by this project's own verdicts once aspa-validation
+  customer/provider pairs, and "ASPA Look Up" for any AS, whose providers are tagged "seen" or "not seen" as the AS's
+  upstream in this portal's own feeds, from aspa-validation's hygiene data). Replaced by this project's own verdicts once aspa-validation
   publishes them.
   The "Top invalid customer - provider pairs" list has a Customer AS from choice: India (default), AP region or World,
   on the customer AS (the network that published the ASPA; the provider can be anywhere). With our own data the
@@ -85,6 +86,8 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   is the small mark (diamond and up arrow; also the header mark), `site/assets/logo.svg` the full sign on the home page
   (letters drawn as strokes, no font), with PNG copies for phones (`site/apple-touch-icon.png`, 180 px) and link
   previews (`site/assets/logo-512.png`, the `og:image`).
+- AS names are shown short everywhere: the organisation part after "HANDLE - " (`shortName` / `fillNames` in
+  `site/assets/asnames.js`), with the full registered name in the tooltip.
 - Colour themes: Auto (follows the system), Daylight, Midnight, Ocean, Sand. Picker in the header (`site/assets/theme.js`),
   saved in `localStorage`; theme colours are CSS variables per `[data-theme]` in `site/assets/style.css`.
 
