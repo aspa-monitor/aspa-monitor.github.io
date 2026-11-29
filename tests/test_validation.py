@@ -95,6 +95,16 @@ class TestPairDetails(unittest.TestCase):
         self.assertEqual(b[17]["pairs"]["58717-153759"]["paths"][0], ["151704 153759 58717 24342", 2, ["route-views8_AS151704"]])
         self.assertEqual(len(b[92]["pairs"]["153292-140148"]["routes"]), 1)
 
+    def test_prefix_counts_kept_only_when_sane(self):
+        raw = json.loads(json.dumps(self.RAW))
+        raw["pairs"]["58717-153759"]["prefixes"] = {"115.127.0.0/17": [4, 3], "115.127.0.0/18": [1, 1], "103.1.0.0/24": [2, 1]}
+        b = validation.details_docs(raw, self.PAIRS, 0)
+        self.assertEqual(b[17]["pairs"]["58717-153759"]["prefixes"]["115.127.0.0/17"], [4, 3])
+        self.assertNotIn("prefixes", b[92]["pairs"]["153292-140148"])  # not provided for this pair
+        self.assertNotIn("prefixes", validation.details_docs(raw, self.PAIRS, 0, 2)[17]["pairs"]["58717-153759"])  # their check failed
+        raw["pairs"]["58717-153759"]["prefixes"]["103.1.0.0/24"] = [1, 2]  # invalid > seen
+        self.assertNotIn("prefixes", validation.details_docs(raw, self.PAIRS, 0)[17]["pairs"]["58717-153759"])
+
     def test_refused_when_mismatched_or_not_matching_the_pairs(self):
         with self.assertRaises(ValueError):
             validation.details_docs(self.RAW, self.PAIRS, 1)  # aspa-validation's own check failed

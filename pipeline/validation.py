@@ -8,7 +8,8 @@ ASPA hygiene (each published ASPA against the upstreams seen in our feeds) for t
     data/validation/hygiene/asn/<asn % 100>.json = {"<asn>": full aspa-validation entry}
 Per-pair details (the AS paths and routes behind each pair), for the /aspa/ page's expandable rows:
     data/validation/pairs/<customer % 100>.json = {"as_of": IST, "pairs": {"<customer>-<provider>":
-        {"paths": [[path, routes, [feed, ...]], ...], "routes": [[prefix, feed, path_index], ...]}}}
+        {"paths": [[path, routes, [feed, ...]], ...], "routes": [[prefix, feed, path_index], ...],
+         "prefixes": {prefix: [seen_paths, invalid_paths]}}}}   (prefixes only when aspa-validation's check passed)
     written only when aspa-validation reports no mismatch with invalid_pairs (counts.invalid_pair_details_mismatched == 0)
 And invalid customer/provider pairs for the /aspa/ page, computed by aspa-validation from the same RIS and
 RouteViews feeds as /lookup/. Only side "origin" pairs are kept (the customer sent the route to a provider its
@@ -151,7 +152,7 @@ def build_hygiene(work: Path, out: Path) -> bool:
     return True
 
 
-def details_docs(raw: dict, pairs: dict, mismatched) -> dict:
+def details_docs(raw: dict, pairs: dict, mismatched, bad_prefix_counts=0) -> dict:
     """aspa-validation's invalid_pair_details -> {bucket: {"as_of", "pairs": {key: compact}}}.
     Checked against the pairs file the page shows (same as_of, same counts per pair); ValueError otherwise."""
     if raw.get("schema_version") not in SUPPORTED_SCHEMA or raw.get("side") != "origin":
@@ -167,7 +168,14 @@ def details_docs(raw: dict, pairs: dict, mismatched) -> dict:
             raise ValueError(f"pair {key}: details don't match the pairs file")
         customer = int(key.split("-")[0])
         b = buckets.setdefault(customer % BUCKETS, {"as_of": raw["as_of"], "pairs": {}})
-        b["pairs"][key] = {"paths": [[x["path"], x["routes"], x["feeds"]] for x in d["paths"]], "routes": d["routes"]}
+        entry = {"paths": [[x["path"], x["routes"], x["feeds"]] for x in d["paths"]], "routes": d["routes"]}
+        # Per prefix: distinct paths seen in all feeds, and how many are ASPA invalid. Kept only when aspa-validation's
+        # own check passed and every count is sane (1 <= invalid <= seen) for every prefix of the pair's routes.
+        pp = d.get("prefixes")
+        if bad_prefix_counts == 0 and isinstance(pp, dict) and {r[0] for r in d["routes"]} <= set(pp) and all(
+                isinstance(v, list) and len(v) == 2 and 1 <= v[1] <= v[0] for v in pp.values()):
+            entry["prefixes"] = pp
+        b["pairs"][key] = entry
     return buckets
 
 
@@ -179,8 +187,10 @@ def build_details(work: Path, out: Path) -> bool:
         return False
     try:
         manifest = json.loads((work / "manifest.json").read_text())
-        mismatched = manifest.get("counts", {}).get("invalid_pair_details_mismatched")
-        buckets = details_docs(json.loads(gzip.decompress(src.read_bytes())), json.loads(pairs_file.read_text()), mismatched)
+        counts = manifest.get("counts", {})
+        buckets = details_docs(json.loads(gzip.decompress(src.read_bytes())), json.loads(pairs_file.read_text()),
+                               counts.get("invalid_pair_details_mismatched"),
+                               counts.get("invalid_pair_details_bad_prefix_counts", 0))
     except (ValueError, KeyError, OSError) as e:
         print(f"warning: aspa-validation pair details unusable ({e}); /aspa/ rows won't expand")
         return False
