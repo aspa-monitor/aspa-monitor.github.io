@@ -120,15 +120,15 @@ export function asName(asn) {
   return pending.get(asn);
 }
 
-/** Fill every [data-asn] element's .asname child under root. */
-export function fillNames(root) {
+/** Fill every [data-asn] element's .asname child under root ({short: true}: the organisation part, as in the graph). */
+export function fillNames(root, { short = false } = {}) {
   for (const el of root.querySelectorAll("[data-asn]")) {
     const asn = Number(el.dataset.asn);
     const target = el.querySelector(".asname");
     if (!target || target.dataset.filled) continue;
     target.dataset.filled = "1";
     asName(asn).then(({ name, source }) => {
-      target.textContent = name || "";
+      target.textContent = (short ? shortName(name) : name) || "";
       if (name) {
         el.title = `AS${asn} ${name}` + (SOURCE_LABEL[source] ? ` (name from ${SOURCE_LABEL[source]})` : "");
         if (source === "backup") target.classList.add("backup");

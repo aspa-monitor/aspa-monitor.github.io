@@ -42,5 +42,15 @@ class TestAsRegions(unittest.TestCase):
             self.assertTrue(doc["built"].endswith("+05:30"))
 
 
+class TestNir(unittest.TestCase):
+    def test_nir_blocks_from_the_extended_file(self):
+        lines = ["2|apnic|20261129|9|19830613|20261128|+1000"]
+        lines += [f"apnic|IN|asn|{153203 + 100 * i}|100|20200101|allocated|A918EDB2" for i in range(25)]  # IRINN's blocks
+        lines += ["apnic|IN|asn|9829|1|20020801|allocated|A9197CED", "apnic|JP|asn|2497|32|20020801|allocated|A91A7381"]
+        got = asregions.parse("\n".join(lines))
+        self.assertEqual(got["nir"], {"IRINN": [[153203, 2500]]})  # JPNIC has too few records here to be sure
+        self.assertNotIn("JPNIC", got["nir"])
+
+
 if __name__ == "__main__":
     unittest.main()

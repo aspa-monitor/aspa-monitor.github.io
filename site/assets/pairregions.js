@@ -6,7 +6,7 @@
 // tests/js/pairregions.test.mjs.
 
 export const PAIR_REGIONS = [["IN", "India"], ["AP", "AP region (APNIC)"], ["world", "World"]];
-export const PAIRS_SHOWN = 20;
+export const PAGE_SIZE = 10; // rows per page in the pairs list and its details tables
 
 const sorted = (ranges) => ranges.map(([s, c]) => [s, s + c - 1]).sort((a, b) => a[0] - b[0]);
 
@@ -53,7 +53,6 @@ export function pairsIn(rows, region, index) {
   return [...keep].sort((a, b) => b.invalid_paths - a.invalid_paths || second(b) - second(a));
 }
 
-export const DETAIL_ROWS = 50; // rows of a details table shown before "Show all"
 
 /**
  * An AS path ("peer ... origin", as aspa-validation verified it) split into hops, marking the customer -> provider
@@ -67,3 +66,23 @@ export function markHop(path, customer, provider) {
 
 /** Shard file and key for a pair's details (data/validation/pairs/<customer % 100>.json). */
 export const detailsKey = (customer, provider) => ({ shard: Number(customer) % 100, key: `${customer}-${provider}` });
+
+/** One page of rows: {rows, page (clamped, 1-based), pages}. */
+export function pageOf(rows, page, size = PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(Math.max(1, Number(page) || 1), pages);
+  return { rows: rows.slice((p - 1) * size, p * size), page: p, pages };
+}
+
+const RIR_NAMES = { afrinic: "AFRINIC", apnic: "APNIC", arin: "ARIN", lacnic: "LACNIC", ripencc: "RIPE NCC" };
+
+/**
+ * Who allocated the ASN: an NIR under APNIC (e.g. IRINN in India; from APNIC's extended delegated statistics,
+ * apnic.json "nir"), else its registry. Returns {name, nir: bool}.
+ */
+export function allocatedBy(asn, rir, apnicDoc) {
+  for (const [name, ranges] of Object.entries(apnicDoc?.nir || {})) {
+    if (inRanges(Number(asn), sorted(ranges))) return { name, nir: true };
+  }
+  return { name: RIR_NAMES[rir] || (rir ? String(rir).toUpperCase() : "unknown"), nir: false };
+}

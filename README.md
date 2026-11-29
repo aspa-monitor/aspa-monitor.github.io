@@ -66,9 +66,11 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   where the customer sent the route to a provider its ASPA doesn't list; regions from the customer's country and
   registry in that file). With our own data each row expands: clicking "Invalid paths" lists the AS paths behind the
   pair (the customer -> provider hop highlighted, routes, feeds) and clicking "Routes" lists every route (prefix, linked to
-  /lookup/, feed, path), 50 rows then "Show all" (aspa-validation's invalid_pair_details.json.gz -> `data/validation/pairs/
+  /lookup/, feed, path, and per prefix "invalid/seen" distinct paths when aspa-validation provides it), 10 rows a
+  page; each expanded pair says who allocated the customer AS (APNIC directly, or an NIR under APNIC such as IRINN,
+  from APNIC's extended delegated statistics). The list itself is 10 pairs a page, with short AS names (aspa-validation's invalid_pair_details.json.gz -> `data/validation/pairs/
   <customer % 100>.json`, used only when it matches the pairs file and aspa-validation reports no mismatch). If that file is missing, it falls back to BGPKIT's top 200 pairs for the day with regions
-  from APNIC's delegated statistics (`pipeline/asregions.py` -> `data/asregions/apnic.json`).
+  from APNIC's delegated statistics (`pipeline/asregions.py` -> `data/asregions/apnic.json`, which also lists the NIR blocks).
 - `/hygiene/` — ASPA hygiene: each published ASPA compared hourly with the upstreams seen in this portal's feeds,
   computed by [aspa-validation](https://github.com/aspa-monitor/aspa-validation) (`hygiene.json.gz`; the page computes
   nothing new). A registry choice (APNIC by default, the others, or all) and a country choice give counts per group

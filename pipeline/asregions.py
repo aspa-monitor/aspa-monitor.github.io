@@ -4,9 +4,12 @@ Source: APNIC's daily delegated statistics (public). Interim: aspa-validation wi
 registry and country with its own verdicts, and the page will use those instead.
 Layout: data/asregions/apnic.json =
     {"source": url, "date": "YYYYMMDD" (APNIC's file date), "built": IST,
-     "asns": n, "cc": {"IN": [[first ASN, count], ...], ...}}   ranges merged where consecutive
+     "asns": n, "cc": {"IN": [[first ASN, count], ...], ...},    ranges merged where consecutive
+     "nir": {"IRINN": [[first ASN, count], ...], ...}}  ASNs APNIC delegated to a National Internet Registry
+The extended file's opaque-id names the holder: an NIR's ASN blocks all carry the NIR's id, so for each NIR economy the
+id holding the most ASN records there is taken as that NIR (e.g. IRINN for India).
 
-    python -m pipeline.asregions download --out work/delegated-apnic-latest
+    python -m pipeline.asregions download --out work/delegated-apnic-extended-latest
 """
 import argparse
 import json
@@ -16,7 +19,9 @@ from pathlib import Path
 
 from pipeline.timefmt import now_ist
 
-URL = "https://ftp.apnic.net/stats/apnic/delegated-apnic-latest"
+URL = "https://ftp.apnic.net/stats/apnic/delegated-apnic-extended-latest"
+NIRS = {"IN": "IRINN", "JP": "JPNIC", "KR": "KRNIC", "TW": "TWNIC", "CN": "CNNIC", "ID": "IDNIC", "VN": "VNNIC"}
+MIN_NIR_RECORDS = 20  # an id this common in an NIR economy is the NIR, not one member
 MIN_EXPECTED = 20000  # sanity check: APNIC had ~31k delegated ASNs in 2026
 
 
@@ -31,7 +36,7 @@ def download(out: Path) -> None:
 
 def parse(text: str) -> dict:
     """Delegated-stats lines -> {"date": file date, "cc": {cc: [[start, count], ...]}, "asns": total}."""
-    date, rows = None, []
+    date, rows, ids = None, [], {}
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -42,6 +47,8 @@ def parse(text: str) -> dict:
         if len(p) >= 7 and p[0] == "apnic" and p[2] == "asn" and p[6] in ("allocated", "assigned") \
                 and p[3].isdigit() and p[4].isdigit() and len(p[1]) == 2:
             rows.append((int(p[3]), int(p[4]), p[1].upper()))
+            if len(p) >= 8 and p[7]:
+                ids.setdefault(p[1].upper(), {}).setdefault(p[7], []).append((int(p[3]), int(p[4])))
     rows.sort()
     by_cc, total = {}, 0
     for start, count, cc in rows:
@@ -51,7 +58,21 @@ def parse(text: str) -> dict:
         else:
             ranges.append([start, count])
         total += count
-    return {"date": date, "cc": by_cc, "asns": total}
+    nir = {}
+    for cc, name in NIRS.items():
+        holders = ids.get(cc, {})
+        if not holders:
+            continue
+        top = max(holders, key=lambda k: len(holders[k]))
+        if len(holders[top]) >= MIN_NIR_RECORDS:
+            merged = []
+            for start, count in sorted(holders[top]):
+                if merged and merged[-1][0] + merged[-1][1] == start:
+                    merged[-1][1] += count
+                else:
+                    merged.append([start, count])
+            nir[name] = merged
+    return {"date": date, "cc": by_cc, "asns": total, "nir": nir}
 
 
 def build(src: Path, out: Path) -> bool:
@@ -65,10 +86,11 @@ def build(src: Path, out: Path) -> bool:
         print(f"warning: only {parsed['asns']} APNIC ASNs in {src}; skipping regions")
         return False
     out.mkdir(parents=True, exist_ok=True)
-    doc = {"source": URL, "date": parsed["date"], "built": now_ist(), "asns": parsed["asns"], "cc": parsed["cc"]}
+    doc = {"source": URL, "date": parsed["date"], "built": now_ist(), "asns": parsed["asns"], "cc": parsed["cc"],
+           "nir": parsed["nir"]}
     data = json.dumps(doc, separators=(",", ":")).encode()
     (out / "apnic.json").write_bytes(data)
-    print(f"APNIC ASNs: {parsed['asns']} in {len(parsed['cc'])} economies, {len(data) / 1e3:.0f} kB")
+    print(f"APNIC ASNs: {parsed['asns']} in {len(parsed['cc'])} economies, NIRs {sorted(parsed['nir'])}, {len(data) / 1e3:.0f} kB")
     return True
 
 

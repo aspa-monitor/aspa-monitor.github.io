@@ -2,7 +2,7 @@
 // until aspa-validation publishes this site's own verdicts (client and 30-minute cache in bgpkit.js).
 import { fillNames } from "./asnames.js";
 import { api } from "./bgpkit.js";
-import { DETAIL_ROWS, OWN_INDEX, PAIR_REGIONS, PAIRS_SHOWN, detailsKey, markHop, ownPairs, pairsIn, regionIndex }
+import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, regionIndex }
   from "./pairregions.js";
 import { formatIST } from "./timefmt.js";
 
@@ -98,23 +98,33 @@ function pathHtml(path, c, p) {
     `<span class="${h.hop ? "hop" : ""}">${esc(h.asn)}</span>`).join(" ")}</span>`;
 }
 
-function detailTable(d, view, c, p, all) {
-  const more = (n) => (n > DETAIL_ROWS ? `<p><button type="button" class="detail-more" data-c="${esc(c)}" data-p="${esc(p)}"
-    data-view="${view}" data-all="${all ? "" : "1"}">${all ? `Show the first ${DETAIL_ROWS}` : `Show all ${int(n)}`}</button></p>` : "");
+/** "‹ Previous · Page 2 of 5 · Next ›" for a list of `total` rows; buttons carry data-page and the given data. */
+function pager(pg, total, data) {
+  if (pg.pages <= 1) return "";
+  const btn = (page, label, off) => `<button type="button" class="pager-btn" ${data} data-page="${page}"${off ? " disabled" : ""}>${label}</button>`;
+  return `<nav class="pager" aria-label="Pages">${btn(pg.page - 1, "‹ Previous", pg.page <= 1)}
+    <span class="muted small">Page ${int(pg.page)} of ${int(pg.pages)} · ${int(total)} in all</span>${btn(pg.page + 1, "Next ›", pg.page >= pg.pages)}</nav>`;
+}
+
+function detailTable(d, view, c, p, page) {
+  const data = `data-c="${esc(c)}" data-p="${esc(p)}" data-view="${view}"`;
   if (view === "paths") {
-    const rows = all ? d.paths : d.paths.slice(0, DETAIL_ROWS);
+    const pg = pageOf(d.paths, page);
     return `<div class="detail-scroll"><table class="list detail"><thead><tr><th>AS path (collector peer first, origin last)</th><th class="num">Routes</th><th>Feeds</th></tr></thead>
-      <tbody>${rows.map(([path, routes, feeds]) => `<tr><td data-label="AS path">${pathHtml(path, c, p)}</td><td class="num" data-label="Routes">${int(routes)}</td>
-        <td data-label="Feeds">${feeds.map(feedLabel).join(", ")}</td></tr>`).join("")}</tbody></table></div>${more(d.paths.length)}`;
+      <tbody>${pg.rows.map(([path, routes, feeds]) => `<tr><td data-label="AS path">${pathHtml(path, c, p)}</td><td class="num" data-label="Routes">${int(routes)}</td>
+        <td data-label="Feeds">${feeds.map(feedLabel).join(", ")}</td></tr>`).join("")}</tbody></table></div>${pager(pg, d.paths.length, data)}`;
   }
-  const rows = all ? d.routes : d.routes.slice(0, DETAIL_ROWS);
-  return `<div class="detail-scroll"><table class="list detail"><thead><tr><th>Prefix</th><th>Feed</th><th>AS path</th></tr></thead>
-    <tbody>${rows.map(([prefix, feed, i]) => `<tr><td data-label="Prefix"><a href="/lookup/?q=${encodeURIComponent(prefix)}&amp;source=${encodeURIComponent(feed)}">${esc(prefix)}</a></td>
-      <td data-label="Feed">${feedLabel(feed)}</td><td data-label="AS path">${pathHtml(d.paths[i]?.[0], c, p)}</td></tr>`).join("")}</tbody></table></div>${more(d.routes.length)}`;
+  // Per prefix, when aspa-validation provides it: how many of the prefix's distinct paths (all feeds) are ASPA invalid.
+  const pp = d.prefixes || null;
+  const pg = pageOf(d.routes, page);
+  return `<div class="detail-scroll"><table class="list detail"><thead><tr><th>Prefix</th>${pp ? '<th class="num" title="distinct AS paths seen for this prefix in all feeds that are ASPA invalid">Paths ASPA invalid</th>' : ""}<th>Feed</th><th>AS path</th></tr></thead>
+    <tbody>${pg.rows.map(([prefix, feed, i]) => `<tr><td data-label="Prefix"><a href="/lookup/?q=${encodeURIComponent(prefix)}&amp;source=${encodeURIComponent(feed)}">${esc(prefix)}</a></td>
+      ${pp ? `<td class="num" data-label="Paths ASPA invalid">${pp[prefix] ? `${int(pp[prefix][1])}/${int(pp[prefix][0])}` : "—"}</td>` : ""}
+      <td data-label="Feed">${feedLabel(feed)}</td><td data-label="AS path">${pathHtml(d.paths[i]?.[0], c, p)}</td></tr>`).join("")}</tbody></table></div>${pager(pg, d.routes.length, data)}`;
 }
 
 /** Open (or switch, or close) the details row under a pair's row. */
-async function showDetails(btn, all = false) {
+async function showDetails(btn, page = 1) {
   const { c, p, view } = btn.dataset;
   const tr = btn.closest("tbody").querySelector(`tr[data-pair="${c}-${p}"]`);
   let row = tr.nextElementSibling?.classList.contains("pair-detail") ? tr.nextElementSibling : null;
@@ -141,26 +151,30 @@ async function showDetails(btn, all = false) {
     if (!d) { cell.innerHTML = '<p class="muted">No details for this pair in this hour\'s data.</p>'; return; }
     const title = view === "paths" ? `${int(d.paths.length)} invalid AS path${d.paths.length === 1 ? "" : "s"}`
       : `${int(d.routes.length)} route${d.routes.length === 1 ? "" : "s"} (each prefix seen by each feed)`;
+    const own = pairsState.own?.find((r) => String(r.customer_asn) === c && String(r.provider_asn) === p);
+    const alloc = allocatedBy(c, own?.rir, pairsState.apnic);
     cell.innerHTML = `<p class="small"><strong>${title}</strong> behind AS${esc(c)} → AS${esc(p)}.
+      <span class="alloc-tag" title="who allocated AS${esc(c)}: an NIR (National Internet Registry) under APNIC, or the registry itself">Allocated by
+        <strong>${esc(alloc.name)}</strong>${alloc.nir ? " (NIR, under APNIC)" : ""}</span>
       <span class="muted">The highlighted hop is where AS${esc(c)} sent the route to AS${esc(p)}, which its ASPA does not list.</span></p>
-      ${detailTable(d, view, c, p, all)}`;
+      ${detailTable(d, view, c, p, page)}`;
   } catch (e) {
     cell.innerHTML = `<p class="error">Could not load the details (${esc(e.message)}). Try again in a minute.</p>`;
   }
 }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest(".pair-open, .detail-more");
+  const b = e.target.closest(".pair-open, .pager-btn[data-c]");
   if (!b) return;
   e.preventDefault();
-  showDetails(b, b.classList.contains("detail-more") && b.dataset.all === "1");
+  showDetails(b, b.classList.contains("pager-btn") ? Number(b.dataset.page) : 1);
 });
 
 // Invalid pairs, with an India / AP region / World choice on the customer AS. Main source: every pair from this
 // portal's own RIS and RouteViews feeds (aspa-validation, data/validation/invalid_pairs.json). Fallback when that
 // file is missing: BGPKIT's top 200 worldwide for the day, with regions from APNIC's delegated statistics.
 const REGION_KEY = "aspaPairsRegion";
-const pairsState = { own: null, ownDoc: null, bgpkit: null, index: null, apnicDate: null, region: "IN", all: false };
+const pairsState = { own: null, ownDoc: null, bgpkit: null, index: null, apnic: null, apnicDate: null, region: "IN", page: 1 };
 try { pairsState.region = localStorage.getItem(REGION_KEY) || "IN"; } catch { /* storage blocked */ }
 
 function pairsTable(rows, own) {
@@ -189,7 +203,8 @@ function renderPairs() {
   if (!choices.some(([k]) => k === pairsState.region)) pairsState.region = choices[0][0];
   const region = pairsState.region, label = PAIR_REGIONS.find(([k]) => k === region)[1];
   const rows = pairsIn(all, region, index);
-  const shown = pairsState.all ? rows : rows.slice(0, PAIRS_SHOWN);
+  const pg = pageOf(rows, pairsState.page);
+  pairsState.page = pg.page;
   const picker = `<label class="pairs-pick"><span class="muted small">Customer AS from</span><select id="pairs-region">${choices.map(([k, t]) =>
     `<option value="${k}"${k === region ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
   const where = region === "IN" ? " with a customer AS registered in India" : region === "AP" ? " with a customer AS delegated by APNIC" : "";
@@ -207,16 +222,17 @@ function renderPairs() {
       (index ? "" : " (The region list did not load either, so only World is offered.)");
   }
   const table = !rows.length ? `<p class="muted">No invalid pair has a customer AS from ${esc(label)}${own ? " in this hour's data" : ` in BGPKIT's top ${int(all.length)} for this day`}.</p>`
-    : pairsTable(shown, own) + (rows.length > PAIRS_SHOWN ? `<p><button type="button" class="pairs-more">${pairsState.all
-      ? `Show the top ${PAIRS_SHOWN}` : `Show all ${int(rows.length)}`}</button></p>` : "");
+    : pairsTable(pg.rows, own) + pager(pg, rows.length, 'data-list="pairs"');
   $("#pairs").innerHTML = `${picker}${table}<p class="muted small">${about} "Radar" checks the two-hop path on Cloudflare Radar's ASPA validator.</p>`;
   $("#pairs-region").addEventListener("change", (e) => {
-    pairsState.region = e.target.value; pairsState.all = false;
+    pairsState.region = e.target.value; pairsState.page = 1;
     try { localStorage.setItem(REGION_KEY, pairsState.region); } catch { /* storage blocked */ }
     renderPairs();
   });
-  $("#pairs .pairs-more")?.addEventListener("click", () => { pairsState.all = !pairsState.all; renderPairs(); });
-  fillNames($("#pairs"));
+  for (const b of $("#pairs").querySelectorAll('.pager-btn[data-list="pairs"]')) {
+    b.addEventListener("click", () => { pairsState.page = Number(b.dataset.page); renderPairs(); $("#pairs").scrollIntoView({ block: "start" }); });
+  }
+  fillNames($("#pairs"), { short: true }); // the organisation part of "HANDLE - Organisation", as in the path graph
 }
 
 async function getJson(url) {
@@ -228,10 +244,11 @@ async function getJson(url) {
 
 /** This portal's own pairs; else (fallback) APNIC regions for BGPKIT's list. */
 async function loadPairs() {
-  const doc = await getJson("/data/validation/invalid_pairs.json");
+  // APNIC's delegations: who allocated each customer (APNIC or an NIR such as IRINN), and the fallback's regions.
+  const [doc, apnic] = await Promise.all([getJson("/data/validation/invalid_pairs.json"), getJson("/data/asregions/apnic.json")]);
+  pairsState.apnic = apnic;
   const own = ownPairs(doc);
   if (own) { pairsState.own = own; pairsState.ownDoc = doc; return; }
-  const apnic = await getJson("/data/asregions/apnic.json");
   pairsState.index = regionIndex(apnic);
   if (apnic && /^\d{8}$/.test(apnic.date || "")) {
     pairsState.apnicDate = fmtDate(`${apnic.date.slice(0, 4)}-${apnic.date.slice(4, 6)}-${apnic.date.slice(6)}`);
