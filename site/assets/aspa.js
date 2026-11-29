@@ -293,13 +293,33 @@ async function seenProviders(asn) {
       getJson(`/data/validation/hygiene/asn/${Number(asn) % 100}.json`), getJson("/data/validation/hygiene/summary.json")]);
     const a = shard?.[String(Number(asn))];
     if (!a) return null;
-    return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), feeds: summary?.feeds_total ?? "",
+    const observed = new Map((a.observed || []).map((o) => [o.asn, o]));
+    return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), observed, feeds: summary?.feeds_total ?? "",
       asOf: summary?.as_of ? formatIST(new Date(summary.as_of)) : "" };
   } catch { return null; }
 }
-const seenTag = (seen, p) => (!seen || !seen.byAsn.has(p) ? ""
-  : seen.byAsn.get(p) ? '<span class="seen-tag yes" title="seen as this AS\'s upstream in our feeds">seen</span>'
-    : '<span class="seen-tag no" title="not seen as this AS\'s upstream in our feeds (allowed; often a backup)">not seen</span>');
+
+/** The providers of an ASPA as a table: provider, and whether our feeds saw it as the AS's upstream (with how much). */
+function providersTable(asn, providers, seen) {
+  const share = (x) => (x == null ? "" : x < 0.001 ? "under 0.1%" : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`);
+  const info = (p) => {
+    if (!seen || !seen.byAsn.has(p)) return { rank: 2, html: '<span class="muted small">no data this hour</span>' };
+    if (!seen.byAsn.get(p)) {
+      return { rank: 1, html: `<span class="seen-badge no">Not seen</span>
+        <span class="muted small">allowed; often a backup link, or one our feeds don't see</span>` };
+    }
+    const o = seen.observed.get(p);
+    return { rank: 0, share: o?.share ?? 0, html: `<span class="seen-badge yes">✓ Seen</span>
+      ${o ? `<span class="small">by ${int(o.feeds)} of ${int(seen.feeds)} feeds · ${share(o.share)} of the routes AS${esc(asn)} sends upstream</span>` : ""}` };
+  };
+  const rows = providers.map((p) => ({ p, ...info(p) })).sort((a, b) => a.rank - b.rank || (b.share ?? 0) - (a.share ?? 0) || a.p - b.p);
+  const nSeen = rows.filter((r) => r.rank === 0).length;
+  return `<p class="prov-summary"><strong>${int(providers.length)} authorised provider${providers.length === 1 ? "" : "s"}</strong>${seen
+    ? ` · <span class="seen-count">${int(nSeen)} seen in our feeds</span>${nSeen < providers.length ? ` · ${int(providers.length - nSeen)} not seen` : ""}` : ""}</p>
+    <table class="list stack prov-table"><thead><tr><th>Provider</th><th>In our feeds</th></tr></thead><tbody>${rows.map((r) =>
+      `<tr class="${r.rank === 0 ? "is-seen" : r.rank === 1 ? "not-seen" : ""}"><td data-label="Provider">${asChip(r.p)}</td>
+        <td data-label="In our feeds"><div class="seen-cell">${r.html}</div></td></tr>`).join("")}</tbody></table>`;
+}
 
 async function showAspa(asn) {
   const out = $("#aspa-result");
@@ -327,11 +347,9 @@ async function showAspa(asn) {
       <div class="aspa-head">${asChip(asn)} <span class="muted small">ASPA in the ${esc(tas)} RPKI · since ${esc(fmtDate(since))}</span></div>
       ${as0 ? `<p><strong>AS0 only:</strong> AS${esc(asn)} declares that it has no upstream providers, so any path where
         it appears to have a provider is invalid.</p>`
-        : `<p>${providers.length} authorised provider${providers.length === 1 ? "" : "s"}:</p>
-          <div class="path">${providers.filter((p) => p !== 0).map((p) => `<span class="prov">${asChip(p)}${seenTag(seen, p)}</span>`).join("")}</div>
-          ${seen ? `<p class="muted small">"Seen" means our ${int(seen.feeds)} RIS and RouteViews feeds saw at least one route that
+        : `${providersTable(asn, providers.filter((p) => p !== 0), seen)}
+          ${seen ? `<p class="muted small">"Seen": our ${int(seen.feeds)} RIS and RouteViews feeds saw at least one route that
             AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.
-            "Not seen" is allowed: often a backup link, or one our feeds don't see.
             <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>` : ""}`}
       <p class="muted small"><a href="${RADAR}${esc(asn)}" target="_blank" rel="noopener">Check paths through AS${esc(asn)} on Cloudflare Radar →</a></p>
     </div>`;
@@ -344,7 +362,8 @@ async function showAspa(asn) {
 
 $("#aspa-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  const asn = $("#asn").value.trim().replace(/^as/i, "");
+  const asn = $("#asn").value.trim().replace(/^as/i, "") || "148000"; // empty box: the example AS
+  $("#asn").value = asn;
   history.replaceState(null, "", `#asn=${asn}`);
   showAspa(asn);
 });
