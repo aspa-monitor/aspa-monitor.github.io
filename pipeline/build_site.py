@@ -91,6 +91,7 @@ def main(argv=None) -> int:
     ap.add_argument("--asnames", type=Path, help="RIPE asn.txt for backup AS names (optional)")
     ap.add_argument("--validation", type=Path, help="work dir of `pipeline.validation download` (optional)")
     ap.add_argument("--nro", type=Path, help="NRO combined delegated stats, for registry tags after AS names (optional)")
+    ap.add_argument("--ixrs", type=Path, help="PeeringDB route-server networks, for the IX RS tag (optional)")
     ap.add_argument("--asregions", type=Path, help="APNIC delegated stats for /aspa/'s India / AP region choice (optional)")
     ap.add_argument("--aspa", type=Path, help="ASPAs from `pipeline.aspa download` (optional: falls back to the live file)")
     ap.add_argument("--live-aspa-url", default=os.environ.get("LIVE_ASPA_URL", ""),
@@ -110,6 +111,7 @@ def main(argv=None) -> int:
     aspa.build(args.aspa, args.out / "data" / "aspa", args.live_aspa_url)
     asregions.build(args.asregions, args.out / "data" / "asregions")
     asregions.build_nro(args.nro, args.out / "data" / "asregions")
+    asregions.build_ixrs(args.ixrs, args.out / "data" / "asregions")
     validation.build(args.validation, args.out / "data" / "validation")
     validation.build_details(args.validation, args.out / "data" / "validation")  # after build(): checks against it
     validation.build_hygiene(args.validation, args.out / "data" / "validation")

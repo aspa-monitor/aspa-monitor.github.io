@@ -13,6 +13,11 @@ id holding the most ASN records there is taken as that NIR (e.g. IRINN for India
     python -m pipeline.asregions download-nro --out work/nro-delegated-stats
 Also data/asregions/rir.json = {"source", "date", "built", "asns", "rir": {"apnic": [[first ASN, count], ...], ...}}:
 the registry of every delegated ASN (NRO combined stats), for the registry tag after AS names.
+
+    python -m pipeline.asregions download-ixrs --out work/peeringdb-route-servers.json
+Also data/asregions/ixrs.json = {"source", "built", "count", "rs": {"<asn>": "<PeeringDB name>"}}: ASNs that PeeringDB
+lists with network type "Route Server" (IX route servers), for the "IX RS" tag and the ASPA Look Up advice. The type
+is set by each network itself, so a few transit networks carry it too: the page words its advice with that in mind.
 """
 import argparse
 import json
@@ -154,6 +159,50 @@ def build_nro(src: Path, out: Path) -> bool:
     return True
 
 
+IXRS_URL = "https://www.peeringdb.com/api/net?info_type=Route%20Server&fields=asn,name,info_types"
+MIN_IXRS = 300  # sanity check: PeeringDB had ~730 route-server networks in 2026
+
+
+def download_ixrs(out: Path) -> None:
+    req = urllib.request.Request(IXRS_URL, headers={"User-Agent": "aspa-monitor-portal"})
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        data = resp.read()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(data)
+    print(f"downloaded PeeringDB route servers: {len(data) / 1e3:.0f} kB")
+
+
+def parse_ixrs(doc: dict) -> dict:
+    """PeeringDB /api/net answer -> {"<asn>": name} for networks whose types include "Route Server"."""
+    rs = {}
+    for n in (doc or {}).get("data") or []:
+        types = n.get("info_types") or ([n["info_type"]] if n.get("info_type") else [])
+        asn = n.get("asn")
+        if "Route Server" in types and isinstance(asn, int) and 0 < asn < 2**32:
+            rs[str(asn)] = str(n.get("name") or "").strip()
+    return rs
+
+
+def build_ixrs(src: Path, out: Path) -> bool:
+    """Write data/asregions/ixrs.json; False (nothing written) if the file is missing or looks wrong."""
+    if not src or not src.exists():
+        print(f"warning: {src} missing; no IX route server tags")
+        return False
+    try:
+        rs = parse_ixrs(json.loads(src.read_bytes()))
+    except ValueError:
+        rs = {}
+    if len(rs) < MIN_IXRS:
+        print(f"warning: only {len(rs)} route servers in {src}; skipping the IX route server tags")
+        return False
+    out.mkdir(parents=True, exist_ok=True)
+    doc = {"source": "PeeringDB (network type Route Server)", "built": now_ist(), "count": len(rs), "rs": rs}
+    data = json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
+    (out / "ixrs.json").write_bytes(data)
+    print(f"IX route servers: {len(rs)}, {len(data) / 1e3:.0f} kB")
+    return True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -161,11 +210,15 @@ def main(argv=None) -> int:
     d.add_argument("--out", type=Path, required=True)
     n = sub.add_parser("download-nro")
     n.add_argument("--out", type=Path, required=True)
+    x = sub.add_parser("download-ixrs")
+    x.add_argument("--out", type=Path, required=True)
     args = ap.parse_args(argv)
     if args.cmd == "download":
         download(args.out)
     elif args.cmd == "download-nro":
         download_nro(args.out)
+    elif args.cmd == "download-ixrs":
+        download_ixrs(args.out)
     return 0
 
 

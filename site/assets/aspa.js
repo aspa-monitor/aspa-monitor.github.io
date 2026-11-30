@@ -6,6 +6,7 @@ import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, o
   registryIndex }
   from "./pairregions.js";
 import { notInAspa } from "./hygienedata.js";
+import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
 import { formatIST } from "./timefmt.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
@@ -19,7 +20,7 @@ const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { 
 
 function asChip(asn) {
   return `<span class="asn" data-asn="${esc(asn)}">` +
-    `<span class="asnum">AS${esc(asn)}</span><span class="asname"></span><span class="reg-tag" hidden></span></span>`;
+    `<span class="asnum">AS${esc(asn)}</span><span class="asname"></span><span class="reg-tag" hidden></span>${IX_TAG}</span>`;
 }
 
 // Registry tag after AS names: who allocated the ASN (an APNIC NIR such as IRINN, or the RIR).
@@ -264,6 +265,7 @@ function renderPairs() {
     b.addEventListener("click", () => { pairsState.page = Number(b.dataset.page); renderPairs(); $("#pairs").scrollIntoView({ block: "start" }); });
   }
   fillNames($("#pairs"));
+  fillIx($("#pairs"));
   fillRegistry($("#pairs"));
 }
 
@@ -290,12 +292,13 @@ async function loadPairs() {
 /** {byAsn: Map provider -> seen, feeds, asOf} from the hygiene data for this customer, or null. */
 async function seenProviders(asn) {
   try {
-    const [shard, summary] = await Promise.all([
-      getJson(`/data/validation/hygiene/asn/${Number(asn) % 100}.json`), getJson("/data/validation/hygiene/summary.json")]);
+    const [shard, summary, rs] = await Promise.all([
+      getJson(`/data/validation/hygiene/asn/${Number(asn) % 100}.json`), getJson("/data/validation/hygiene/summary.json"),
+      routeServers()]);
     const a = shard?.[String(Number(asn))];
     if (!a) return null;
     const observed = new Map((a.observed || []).map((o) => [o.asn, o]));
-    return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), observed, all: a.observed || [], feeds: summary?.feeds_total ?? "",
+    return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), observed, all: a.observed || [], rs, feeds: summary?.feeds_total ?? "",
       asOf: summary?.as_of ? formatIST(new Date(summary.as_of)) : "" };
   } catch { return null; }
 }
@@ -309,8 +312,13 @@ const REL = { provider: "provider", peer: "peer", customer: "customer", unknown:
  * ("Check"); peers and customers are folded away, since they usually need no ASPA entry.
  */
 function missingTable(asn, providers, seen) {
-  const { add, check, other } = notInAspa(seen.all, providers);
+  const { add, ix, check, other } = notInAspa(seen.all, providers, (a) => seen.rs?.has(String(a)));
   const advice = (o) => {
+    if (seen.rs?.has(String(o.asn))) {
+      return `<span class="seen-badge ixrs">IX route server</span> <span class="muted small">not a transit provider. If AS${esc(asn)}
+        peers through this route server, list it: it puts its own AS in the path, so routes through it are ASPA invalid
+        without it. If it sells AS${esc(asn)} transit, add it as a provider.</span>`;
+    }
     if (o.rel === "provider") {
       return o.evidence === "weak"
         ? '<span class="seen-badge add weak">Add to ASPA?</span> <span class="muted small">seen by few feeds; check it is a provider</span>'
@@ -321,14 +329,15 @@ function missingTable(asn, providers, seen) {
     }
     return '<span class="seen-badge check">Check</span> <span class="muted small">relationship not known; add it if it is a provider</span>';
   };
-  const row = (o) => `<tr class="${o.rel === "provider" ? "is-missing" : ""}"><td data-label="Upstream">${asChip(o.asn)}</td>
+  const row = (o) => `<tr class="${seen.rs?.has(String(o.asn)) ? "is-ixrs" : o.rel === "provider" ? "is-missing" : ""}"><td data-label="Upstream">${asChip(o.asn)}</td>
     <td data-label="CAIDA relationship">${esc(REL[o.rel] || o.rel || "not known")}</td>
     <td data-label="In our feeds"><span class="small">by ${int(o.feeds)} of ${int(seen.feeds)} feeds · ${shareText(o.share)} of the routes
       AS${esc(asn)} sends upstream</span></td>
     <td data-label="Suggestion"><div class="seen-cell">${advice(o)}</div></td></tr>`;
   const head = '<thead><tr><th>Upstream</th><th>CAIDA relationship</th><th>In our feeds</th><th>Suggestion</th></tr></thead>';
-  const main = [...add, ...check];
+  const main = [...add, ...ix, ...check];
   const parts = [add.length && `${int(add.length)} provider${add.length === 1 ? "" : "s"} to add`,
+    ix.length && `${int(ix.length)} IX route server${ix.length === 1 ? "" : "s"}`,
     check.length && `${int(check.length)} to check`, other.length && `${int(other.length)} peer${other.length === 1 ? "" : "s"} or customer${other.length === 1 ? "" : "s"}`]
     .filter(Boolean);
   return `<h3 class="prov-summary">Seen in our feeds, not in the ASPA</h3>
@@ -337,7 +346,8 @@ function missingTable(asn, providers, seen) {
     ${main.length ? `<table class="list stack prov-table miss-table">${head}<tbody>${main.map(row).join("")}</tbody></table>` : ""}
     ${other.length ? `<details class="miss-other"><summary>${int(other.length)} upstream${other.length === 1 ? "" : "s"} CAIDA calls a peer or
       customer (usually no change)</summary><table class="list stack prov-table miss-table">${head}<tbody>${other.map(row).join("")}</tbody></table></details>` : ""}
-    <p class="muted small">Relationships are CAIDA's AS relationship inference. An upstream seen by few feeds (weak evidence) may be a
+    <p class="muted small">Relationships are CAIDA's AS relationship inference; "IX RS" marks ASNs PeeringDB lists as a route
+      server (self-declared there, so check it). A route server that leaves its AS out of the path never shows up here. An upstream seen by few feeds (weak evidence) may be a
       short-lived or leaked path, so check it before adding.</p>`;
 }
 
@@ -398,6 +408,7 @@ async function showAspa(asn) {
     </div>`;
     fillNames(out);
     fillRegistry(out);
+    fillIx(out);
   } catch (e) {
     out.innerHTML = `<p class="error">BGPKIT did not answer (${esc(e.message)}). Try again in a minute.</p>`;
   }

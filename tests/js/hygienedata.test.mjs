@@ -66,6 +66,13 @@ test("ASPA Look Up: upstreams seen but not in the ASPA, providers to add first",
   assert.deepEqual(r.add.map((o) => o.asn), [3, 2]);
   assert.deepEqual(r.check.map((o) => o.asn), [4, 8]);
   assert.deepEqual(r.other.map((o) => o.asn), [6, 5]);
-  assert.deepEqual(notInAspa(undefined), { add: [], check: [], other: [] });
-  assert.deepEqual(notInAspa(observed.slice(0, 1)), { add: [], check: [], other: [] });
+  assert.deepEqual(r.ix, []);
+  assert.deepEqual(notInAspa(undefined), { add: [], ix: [], check: [], other: [] });
+  assert.deepEqual(notInAspa(observed.slice(0, 1)), { add: [], ix: [], check: [], other: [] });
+  // IX route servers (PeeringDB) go to their own list, whatever CAIDA calls them
+  const ix = notInAspa(observed, [1, 7], (a) => a === 3 || a === 5 || a === 8);
+  assert.deepEqual(ix.ix.map((o) => o.asn), [3, 8, 5]);
+  assert.deepEqual(ix.add.map((o) => o.asn), [2]);
+  assert.deepEqual(ix.check.map((o) => o.asn), [4]);
+  assert.deepEqual(ix.other.map((o) => o.asn), [6]);
 });

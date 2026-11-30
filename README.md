@@ -61,7 +61,9 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   upstream in this portal's own feeds, from aspa-validation's hygiene data; below them, "Seen in our feeds, not in the ASPA"
   lists the upstreams our feeds saw that the ASPA leaves out, so the holder knows what to add: CAIDA providers first
   ("Add to ASPA", or "Add to ASPA?" when only a few feeds saw it), then upstreams CAIDA can't classify ("Check"), and
-  peers or customers folded away since they usually need no entry; `notInAspa` in `site/assets/hygienedata.js`). Replaced by this project's own verdicts once aspa-validation
+  peers or customers folded away since they usually need no entry; `notInAspa` in `site/assets/hygienedata.js`).
+  IX route servers get their own advice there ("IX route server": not a transit provider; list it if the AS peers through
+  it, since a route server that shows up in AS paths is non-transparent and the ASPA draft says its clients list it). Replaced by this project's own verdicts once aspa-validation
   publishes them.
   The "Top invalid customer - provider pairs" list has a Customer AS from choice: India (default), AP region or World,
   on the customer AS (the network that published the ASPA; the provider can be anywhere). With our own data the
@@ -95,6 +97,9 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   On /aspa/ (the pairs list and ASPA Look Up) each AS name is followed by a registry tag: the APNIC NIR that allocated it
   (IRINN, JPNIC, KRNIC, TWNIC, CNNIC, IDNIC, VNNIC; from APNIC's extended delegated statistics) or else its RIR (from the
   NRO combined delegated stats: `pipeline/asregions.py download-nro` -> `data/asregions/rir.json`).
+- An **IX RS** tag (on /aspa/ and /hygiene/) marks ASNs that PeeringDB lists with network type "Route Server"
+  (`pipeline/asregions.py download-ixrs` -> `data/asregions/ixrs.json`, about 730 ASNs; `site/assets/ixrs.js`). The type
+  is self-declared in PeeringDB, so a few transit networks carry it too; the page says so.
 - Colour themes: Auto (follows the system), Daylight, Midnight, Ocean, Sand. Picker in the header (`site/assets/theme.js`),
   saved in `localStorage`; theme colours are CSS variables per `[data-theme]` in `site/assets/style.css`.
 
@@ -122,6 +127,7 @@ manifest.json                 sources, upstream generated_at / as_of, build time
 ../asnames/<asn % 100>.json   backup AS names {"<asn>": "<name>"}, rebuilt every deploy (step skipped if asn.txt fails)
 ../aspa/aspas.json            validated ASPAs {"aspas": {"<customer AS>": [provider AS, ...]}, source_time, built, counts}
 ../asregions/apnic.json       APNIC-delegated ASNs per economy {"cc": {"IN": [[first ASN, count], ...]}} (interim, /aspa/ pairs choice)
+../asregions/ixrs.json        IX route-server ASNs from PeeringDB {"rs": {"<asn>": "<name>"}, count, built} (IX RS tag)
 ../validation/invalid_pairs.json  this portal's own invalid ASPA pairs (aspa-validation, side "origin"), compact rows + "fields"
 ../validation/hygiene/         summary.json (rows + missing providers) and asn/<asn % 100>.json (full aspa-validation entries)
 ../validation/pairs/<n>.json    per-pair AS paths and routes for /aspa/'s expandable rows (customer % 100)

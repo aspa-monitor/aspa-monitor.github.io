@@ -2,6 +2,7 @@
 // aspa-validation (data/validation/hygiene/: summary.json for lists and counts, asn/<asn % 100>.json per AS).
 // The page computes nothing new: it filters, counts and shows what aspa-validation published.
 import { fillNames } from "./asnames.js";
+import { IX_TAG, fillIx } from "./ixrs.js";
 import { formatIST } from "./timefmt.js";
 import { GROUPS, GROUP_ORDER, RIRS, byCountry, groupCounts, inScope, missingLists, shardOf, summaryRows }
   from "./hygienedata.js";
@@ -19,7 +20,7 @@ let regionName;
 try { regionName = new Intl.DisplayNames(["en"], { type: "region" }); } catch { regionName = null; }
 const country = (cc) => (cc === "ZZ" || !cc ? "Unknown" : (regionName?.of(cc) || cc));
 const RIR_NAME = Object.fromEntries(RIRS);
-const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="asnum">AS${esc(asn)}</span><span class="asname"></span></span>`;
+const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="asnum">AS${esc(asn)}</span><span class="asname"></span>${IX_TAG}</span>`;
 const evTag = (e) => (e ? `<span class="ev ${esc(e)}" title="evidence: share of our feeds that saw the hop">${esc(e)}</span>` : "");
 
 const state = { doc: null, rows: [], rir: "apnic", cc: "" };
@@ -102,6 +103,7 @@ function renderMissing(rows) {
       <p class="muted small">These hops were seen by fewer than a quarter of our feeds. They may be backup or regional links that
         most of the Internet never sees, and cannot be confirmed from collector data.</p>${missingTable(weak)}</details>` : "");
   fillNames($("#hygiene-missing"));
+  fillIx($("#hygiene-missing"));
 }
 
 function renderAll() {
@@ -169,6 +171,7 @@ async function showCard(asn) {
       `<a href="${RADAR}${esc(m)}-${esc(a.asn)}" target="_blank" rel="noopener">AS${esc(m)} → AS${esc(a.asn)}</a>`).join(", ")}` : ""}</p>
   </div>`;
   fillNames(out);
+  fillIx(out);
 }
 
 $("#hygiene-form").addEventListener("submit", (e) => {

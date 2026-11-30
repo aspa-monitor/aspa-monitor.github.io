@@ -73,3 +73,34 @@ class TestNro(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestIxrs(unittest.TestCase):
+    DOC = {"data": [
+        {"asn": 24029, "name": "NIXI Route Servers", "info_types": ["Route Server"]},
+        {"asn": 64500, "name": "Mixed", "info_types": ["NSP", "Route Server"]},
+        {"asn": 64501, "name": "Old field", "info_type": "Route Server"},
+        {"asn": 64502, "name": "Transit", "info_types": ["NSP"]},
+        {"asn": "x", "name": "Bad", "info_types": ["Route Server"]},
+    ]}
+
+    def test_route_server_types_only(self):
+        self.assertEqual(asregions.parse_ixrs(self.DOC),
+                         {"24029": "NIXI Route Servers", "64500": "Mixed", "64501": "Old field"})
+        self.assertEqual(asregions.parse_ixrs({}), {})
+
+    def test_build_writes_file_or_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d) / "rs.json", Path(d) / "out"
+            src.write_text(json.dumps(self.DOC))
+            self.assertFalse(asregions.build_ixrs(src, out))  # too few: looks wrong
+            self.assertFalse((out / "ixrs.json").exists())
+            many = {"data": [{"asn": 1000 + i, "name": f"RS {i}", "info_types": ["Route Server"]} for i in range(400)]}
+            src.write_text(json.dumps(many))
+            self.assertTrue(asregions.build_ixrs(src, out))
+            doc = json.loads((out / "ixrs.json").read_text())
+            self.assertEqual(doc["count"], 400)
+            self.assertEqual(doc["rs"]["1000"], "RS 0")
+            self.assertFalse(asregions.build_ixrs(Path(d) / "missing.json", Path(d) / "out2"))
+            src.write_text("not json")
+            self.assertFalse(asregions.build_ixrs(src, Path(d) / "out3"))
