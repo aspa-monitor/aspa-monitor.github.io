@@ -132,17 +132,6 @@ export function pageOf(rows, page, size = PAGE_SIZE) {
 const RIR_NAMES = { afrinic: "AFRINIC", apnic: "APNIC", arin: "ARIN", lacnic: "LACNIC", ripencc: "RIPE NCC" };
 
 /**
- * Who allocated the ASN: an NIR under APNIC (e.g. IRINN in India; from APNIC's extended delegated statistics,
- * apnic.json "nir"), else its registry. Returns {name, nir: bool}.
- */
-export function allocatedBy(asn, rir, apnicDoc) {
-  for (const [name, ranges] of Object.entries(apnicDoc?.nir || {})) {
-    if (inRanges(Number(asn), sorted(ranges))) return { name, nir: true };
-  }
-  return { name: RIR_NAMES[rir] || (rir ? String(rir).toUpperCase() : "unknown"), nir: false };
-}
-
-/**
  * An index that names each ASN's allocating registry: an APNIC NIR (IRINN, JPNIC, ...) from apnic.json "nir" first,
  * else the RIR from rir.json (NRO combined stats). Returns (asn) -> {name, nir} | null (not delegated / no data).
  */

@@ -2,7 +2,7 @@
 // until aspa-validation publishes this site's own verdicts (client and 30-minute cache in bgpkit.js).
 import { fillNames } from "./asnames.js";
 import { api } from "./bgpkit.js";
-import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex, splitAtHop,
+import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex, splitAtHop,
   registryIndex }
   from "./pairregions.js";
 import { notInAspa } from "./hygienedata.js";
@@ -158,12 +158,11 @@ async function showDetails(btn, page = 1) {
       .map(([v, t]) => `<button type="button" class="detail-view${v === view ? " on" : ""}" data-c="${esc(c)}" data-p="${esc(p)}" data-view="${v}"
         aria-pressed="${v === view}">${t}</button>`).join("");
     const title = `<span class="detail-tabs">${tabs}</span>`;
-    const own = pairsState.own?.find((r) => String(r.customer_asn) === c && String(r.provider_asn) === p);
-    const alloc = allocatedBy(c, own?.rir, pairsState.apnic);
     cell.innerHTML = `<p class="small">${title} behind AS${esc(c)} → AS${esc(p)}.
-      <span class="alloc-tag" title="who allocated AS${esc(c)}: an NIR (National Internet Registry) under APNIC, or the registry itself">Allocated by
-        <strong>${esc(alloc.name)}</strong>${alloc.nir ? " (NIR, under APNIC)" : ""}</span>
-      <span class="muted">The highlighted hop is where AS${esc(c)} sent the route to AS${esc(p)}, which its ASPA does not list.</span></p>
+      <span class="muted">The highlighted hop breaks ASPA: AS${esc(c)} passed the route to AS${esc(p)}, but AS${esc(c)}'s ASPA
+        does not list AS${esc(p)} as one of its providers. Possible reasons: AS${esc(c)} forgot to add AS${esc(p)} to its
+        ASPA; or AS${esc(p)} is only a peer of AS${esc(c)}, not its provider, and passed the route on to its own upstreams
+        by mistake (a route leak); or the AS${esc(c)} → AS${esc(p)} link in the path is forged (a hijack).</span></p>
       ${detailTable(d, view, c, p, page)}`;
   } catch (e) {
     cell.innerHTML = `<p class="error">Could not load the details (${esc(e.message)}). Try again in a minute.</p>`;
@@ -265,9 +264,8 @@ async function getJson(url) {
 
 /** This portal's own pairs; else (fallback) APNIC regions for BGPKIT's list. */
 async function loadPairs() {
-  // APNIC's delegations: who allocated each customer (APNIC or an NIR such as IRINN), and the fallback's regions.
+  // APNIC's delegations: the fallback's regions.
   const [doc, apnic] = await Promise.all([getJson("/data/validation/invalid_pairs.json"), getJson("/data/asregions/apnic.json")]);
-  pairsState.apnic = apnic;
   const own = ownPairs(doc);
   if (own) { pairsState.own = own; pairsState.ownDoc = doc; return; }
   pairsState.index = regionIndex(apnic);

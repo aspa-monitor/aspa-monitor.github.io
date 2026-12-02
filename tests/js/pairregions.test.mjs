@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, allocatedBy, PAGE_SIZE, prefixRows, registryIndex, prefixGroups, splitAtHop } from "../../site/assets/pairregions.js";
+import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, PAGE_SIZE, prefixRows, registryIndex, prefixGroups, splitAtHop } from "../../site/assets/pairregions.js";
 
 const doc = { cc: { IN: [[9583, 3], [133000, 10]], JP: [[173, 1]], AU: [[1221, 1]] } };
 const row = (customer_asn) => ({ customer_asn });
@@ -72,14 +72,6 @@ test("pageOf: 10 rows a page, page clamped", () => {
   assert.equal(pageOf(rows, 9).page, 3);
   assert.equal(pageOf(rows, 0).page, 1);
   assert.deepEqual(pageOf([], 1), { rows: [], page: 1, pages: 1 });
-});
-
-test("allocatedBy: an NIR under APNIC (IRINN) or the registry itself", () => {
-  const apnic = { nir: { IRINN: [[153203, 100], [133230, 90]] } };
-  assert.deepEqual(allocatedBy(153292, "apnic", apnic), { name: "IRINN", nir: true });
-  assert.deepEqual(allocatedBy(9829, "apnic", apnic), { name: "APNIC", nir: false });
-  assert.deepEqual(allocatedBy(3333, "ripencc", apnic), { name: "RIPE NCC", nir: false });
-  assert.deepEqual(allocatedBy(153292, "apnic", null), { name: "APNIC", nir: false }); // no APNIC file
 });
 
 test("pairsIn sorts on prefixes, then feeds, then origin ASes when the counts are there", () => {

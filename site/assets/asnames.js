@@ -42,8 +42,6 @@ export function clipName(name, max = NAME_MAX) {
   return cut.replace(/[\s,.;:&(\-]+$/, "") + "…";
 }
 
-export const SOURCE_LABEL = { ripestat: "RIPEstat", backup: "RIPE NCC AS names list (backup)" };
-
 const pending = new Map(); // asn -> Promise<{name, source}>
 const queue = [];
 let running = 0;
@@ -150,7 +148,7 @@ export function fillNames(root, { short = true } = {}) {
     asName(asn).then(({ name, source }) => {
       target.textContent = (short ? clipName(shortName(name)) : name) || "";
       if (name) {
-        el.title = `AS${asn} ${name}` + (SOURCE_LABEL[source] ? ` (name from ${SOURCE_LABEL[source]})` : "");
+        el.title = `AS${asn} ${name}`;
         if (source === "backup") target.classList.add("backup");
       } else {
         el.title = source === null ? `AS${asn} (name lookup failed)` : `AS${asn} (no registered name found)`;
