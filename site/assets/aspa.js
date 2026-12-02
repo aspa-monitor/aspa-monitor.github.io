@@ -15,8 +15,6 @@ const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const int = (n) => Number(n).toLocaleString(); // same grouping as the rest of the site
-const pct = (x, digits = 1) => `${(x * 100).toFixed(digits)}%`;
-const small = (x) => (x * 100 < 0.1 ? `${(x * 100).toFixed(3)}%` : x * 100 < 1 ? `${(x * 100).toFixed(2)}%` : pct(x));
 const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const isTier1 = (asn) => TIER1.has(String(Number(asn)));
@@ -46,51 +44,13 @@ async function fillRegistry(root) {
   }
 }
 
-// BGPKIT's five path buckets, in their order. Text labels always go with the colour.
-const BUCKETS = {
-  no_aspa_evidence: { name: "No ASPA evidence", tone: "none",
-    text: "No AS on the path has an ASPA that applies, so ASPA cannot judge it." },
-  potentially_valid_partial: { name: "Potentially valid, partial", tone: "partial",
-    text: "Nothing on the path contradicts ASPA, but some hops are not covered." },
-  potentially_valid_full_coverage: { name: "Potentially valid, full coverage", tone: "full",
-    text: "ASPA covers every hop and nothing contradicts it." },
-  definitely_valid: { name: "Definitely valid", tone: "valid",
-    text: "ASPA proves the path valid." },
-  definitely_invalid: { name: "Definitely invalid", tone: "invalid",
-    text: "At least one hop contradicts a published ASPA. A lower bound, not a leak rate." },
-};
-
-const bucket = (day, label) => day.buckets.find((b) => b.label === label) || { paths: 0, path_share: 0, observations: 0 };
-
-function renderTiles(summary, day) {
-  const evidence = 1 - bucket(day, "no_aspa_evidence").path_share;
-  const invalid = bucket(day, "definitely_invalid");
+function renderTiles(summary) {
   const tiles = [
     [int(summary.aspa_customers), "ASes with an ASPA", `RPKI snapshot ${fmtDate(summary.snapshot_date)}`],
-    [int(day.totals.paths), "AS paths checked", `distinct paths seen on ${fmtDate(day.snapshot_date)}`],
-    [pct(evidence), "Paths with ASPA evidence", "at least one hop covered by ASPA"],
-    [int(invalid.paths), "Definitely invalid paths", `${small(invalid.path_share)} of paths`],
   ];
   $("#tiles").innerHTML = tiles.map(([v, l, s]) =>
     `<div class="tile"><div class="tile-value">${esc(v)}</div><div class="tile-label">${esc(l)}</div>` +
     `<div class="tile-sub muted small">${esc(s)}</div></div>`).join("");
-}
-
-function renderVerdicts(day) {
-  $("#verdicts-title").textContent = `How observed paths verify on ${fmtDate(day.snapshot_date)}`;
-  const max = Math.max(...day.buckets.map((b) => b.path_share));
-  $("#verdicts").innerHTML = `<div class="barlist">${day.buckets.map((b) => {
-    const info = BUCKETS[b.label] || { name: b.label, tone: "none", text: "" };
-    const w = Math.max(0.6, (b.path_share / max) * 100);
-    return `<div class="bar-row" title="${esc(`${info.name}: ${int(b.paths)} paths, ${int(b.observations)} observations`)}">
-      <div class="bar-head"><span class="bar-name"><i class="dot ${info.tone}"></i>${esc(info.name)}</span>
-        <span class="bar-num"><strong>${small(b.path_share)}</strong> <span class="muted">${int(b.paths)} paths</span></span></div>
-      <div class="bar-track"><div class="bar-fill ${info.tone}" style="width:${w.toFixed(2)}%"></div></div>
-      <div class="muted small">${esc(info.text)}</div>
-    </div>`;
-  }).join("")}</div>
-  <p class="muted small">Buckets and counts as published by BGPKIT for paths seen by public route collectors.
-    "Observations" count each path once per peer that saw it.</p>`;
 }
 
 // ---------- pair details (own data only) ----------
@@ -450,22 +410,20 @@ document.addEventListener("click", (e) => {
   const status = $("#aspa-status");
   const hashAsn = (location.hash.match(/asn=(\d+)/) || [])[1];
   if (hashAsn) { $("#asn").value = hashAsn; showAspa(hashAsn); }
-  const [summary, counts, pairs] = await Promise.allSettled([
-    api("summary"), api("aspa/verdict-counts"), api("aspa/invalid-pairs?limit=200"), loadPairs(),
+  const [summary, pairs] = await Promise.allSettled([
+    api("summary"), api("aspa/invalid-pairs?limit=200"), loadPairs(),
   ]);
-  const failed = [summary, counts, pairs].filter((r) => r.status === "rejected");
-  if (counts.status === "fulfilled" && summary.status === "fulfilled") renderTiles(summary.value, counts.value);
-  if (counts.status === "fulfilled") renderVerdicts(counts.value);
-  else $("#verdicts").innerHTML = '<p class="error">Path verdicts are not available right now.</p>';
+  const failed = [summary, pairs].filter((r) => r.status === "rejected");
+  if (summary.status === "fulfilled") renderTiles(summary.value);
   if (pairs.status === "fulfilled") pairsState.bgpkit = pairs.value;
   renderPairs(); // this portal's own pairs, or BGPKIT's when ours did not load
-  if (failed.length === 3) {
+  if (failed.length === 2) {
     status.className = "banner stale";
     status.textContent = `BGPKIT did not answer (${failed[0].reason.message}). The ASPA statistics will be back when it does.`;
   } else {
-    const day = counts.status === "fulfilled" ? counts.value.snapshot_date : null;
+    const day = summary.status === "fulfilled" ? summary.value.snapshot_date : null;
     status.className = failed.length ? "banner stale" : "banner";
-    status.innerHTML = (day ? `ASPA path data for <strong>${esc(fmtDate(day))}</strong> (UTC day), ` : "") +
+    status.innerHTML = (day ? `ASPA data for <strong>${esc(fmtDate(day))}</strong> (RPKI snapshot), ` : "") +
       `live from <a href="https://bgpkit.com/api">BGPKIT</a>.` + (failed.length ? " Some parts did not load; try reloading." : "");
   }
 })();

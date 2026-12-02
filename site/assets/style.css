@@ -384,19 +384,12 @@ h1.hero {
 .tile-value { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1.15; }
 .tile-label { font-weight: 650; margin-top: 4px; }
 .tile-sub { margin-top: 2px; }
-.barlist { display: flex; flex-direction: column; gap: 14px; background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
-.bar-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
-.bar-name { font-weight: 650; }
-.bar-num { font-variant-numeric: tabular-nums; }
-.bar-track { height: 10px; border-radius: 4px; background: var(--chip); margin: 6px 0 4px; overflow: hidden; }
-.bar-fill { height: 100%; border-radius: 4px; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
-.bar-fill.none, .dot.none { background: var(--v-none); }
-.bar-fill.partial, .dot.partial { background: var(--v-partial); }
-.bar-fill.full, .dot.full { background: var(--v-full); }
-.bar-fill.valid, .dot.valid { background: var(--v-valid); }
-.bar-fill.invalid, .dot.invalid { background: var(--v-invalid); }
+.dot.none { background: var(--v-none); }
+.dot.partial { background: var(--v-partial); }
+.dot.full { background: var(--v-full); }
+.dot.valid { background: var(--v-valid); }
+.dot.invalid { background: var(--v-invalid); }
 .aspa-lookup { max-width: 520px; }
 .aspa-lookup .field { flex: 1 1 200px; }
 .aspa-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); margin-top: 10px; }
