@@ -75,4 +75,8 @@ test("ASPA Look Up: upstreams seen but not in the ASPA, providers to add first",
   assert.deepEqual(ix.add.map((o) => o.asn), [2]);
   assert.deepEqual(ix.check.map((o) => o.asn), [4]);
   assert.deepEqual(ix.other.map((o) => o.asn), [6]);
+  // Tier 1 providers to add come first, whatever their evidence; other lists keep their order
+  const t1 = notInAspa(observed, [1, 7], undefined, (a) => a === 2);
+  assert.deepEqual(t1.add.map((o) => o.asn), [2, 3]);
+  assert.deepEqual(t1.check.map((o) => o.asn), [4, 8]);
 });

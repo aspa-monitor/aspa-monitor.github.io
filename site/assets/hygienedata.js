@@ -77,11 +77,12 @@ export function missingLists(rows, missingByAsn) {
  * Upstreams our feeds saw for one AS (its hygiene entry's observed[]) that its ASPA does not list, for /aspa/'s
  * "ASPA Look Up". providers: the ASPA's providers as shown there (an upstream in it is never listed here).
  * isRouteServer(asn): true for an IX route server (PeeringDB); those go to ix, whatever CAIDA calls them.
+ * isTier1(asn): true for a Tier 1 network; Tier 1 providers come first in add (a Tier 1 only sells transit).
  * Returns {add, ix, check, other}: add = CAIDA calls the upstream a provider (add it to the ASPA); check = CAIDA has no
  * relationship for the pair; other = CAIDA calls it a peer or customer (usually no ASPA change). Each list: strongest
  * evidence first, then the largest share of routes, then the AS number.
  */
-export function notInAspa(observed, providers = [], isRouteServer = () => false) {
+export function notInAspa(observed, providers = [], isRouteServer = () => false, isTier1 = () => false) {
   const listed = new Set(providers.map(Number));
   const seen = (observed || []).filter((o) => !o.declared && !listed.has(Number(o.asn)));
   const ix = seen.filter((o) => isRouteServer(o.asn));
@@ -90,7 +91,7 @@ export function notInAspa(observed, providers = [], isRouteServer = () => false)
     || a.asn - b.asn;
   const other = (o) => o.rel === "peer" || o.rel === "customer";
   return {
-    add: rows.filter((o) => o.rel === "provider").sort(order),
+    add: rows.filter((o) => o.rel === "provider").sort((a, b) => isTier1(b.asn) - isTier1(a.asn) || order(a, b)),
     ix: ix.sort(order),
     check: rows.filter((o) => o.rel !== "provider" && !other(o)).sort(order),
     other: rows.filter(other).sort(order),

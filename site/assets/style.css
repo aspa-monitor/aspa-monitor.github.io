@@ -506,6 +506,12 @@ table.list .asn .reg-tag { align-self: center; }
   white-space: nowrap; align-self: flex-start; cursor: help; color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
   background: color-mix(in srgb, var(--warn) 12%, var(--card)); }
 .ix-tag[hidden] { display: none; }
+.t1-tag { font-family: var(--sans); font-size: 0.7em; font-weight: 750; letter-spacing: 0.03em; padding: 1px 8px; border-radius: 999px;
+  white-space: nowrap; align-self: flex-start; cursor: help; color: var(--fg); border: 1px solid var(--chip-line); background: var(--card-2); }
+table.list .asn .t1-tag { align-self: center; }
+.t1-note { padding: 8px 12px; border-radius: 8px; border-left: 3px solid var(--chip-line); background: var(--card-2); }
+.t1-note.ok { border-left-color: var(--v-valid); }
+.t1-note.warn { border-left-color: var(--warn); }
 table.list .asn .ix-tag { align-self: center; }
 /* ASPA Look Up: providers table */
 .prov-summary { margin: 14px 0 8px; }

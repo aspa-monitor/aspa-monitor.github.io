@@ -3,6 +3,7 @@
 // The page computes nothing new: it filters, counts and shows what aspa-validation published.
 import { fillNames } from "./asnames.js";
 import { IX_TAG, fillIx } from "./ixrs.js";
+import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { GROUPS, GROUP_ORDER, RIRS, byCountry, groupCounts, inScope, missingLists, shardOf, summaryRows }
   from "./hygienedata.js";
@@ -20,7 +21,8 @@ let regionName;
 try { regionName = new Intl.DisplayNames(["en"], { type: "region" }); } catch { regionName = null; }
 const country = (cc) => (cc === "ZZ" || !cc ? "Unknown" : (regionName?.of(cc) || cc));
 const RIR_NAME = Object.fromEntries(RIRS);
-const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="asnum">AS${esc(asn)}</span><span class="asname"></span>${IX_TAG}</span>`;
+const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="asnum">AS${esc(asn)}</span><span class="asname"></span>${TIER1.has(String(Number(asn)))
+  ? '<span class="t1-tag" title="Tier 1 network (our fixed list: it buys no transit, so its ASPA should be AS0)">Tier 1</span>' : ""}${IX_TAG}</span>`;
 const evTag = (e) => (e ? `<span class="ev ${esc(e)}" title="evidence: share of our feeds that saw the hop">${esc(e)}</span>` : "");
 
 const state = { doc: null, rows: [], rir: "apnic", cc: "" };

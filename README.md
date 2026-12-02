@@ -100,6 +100,10 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
 - An **IX RS** tag (on /aspa/ and /hygiene/) marks ASNs that PeeringDB lists with network type "Route Server"
   (`pipeline/asregions.py download-ixrs` -> `data/asregions/ixrs.json`, about 730 ASNs; `site/assets/ixrs.js`). The type
   is self-declared in PeeringDB, so a few transit networks carry it too; the page says so.
+- A **Tier 1** tag (on /aspa/ and /hygiene/) marks the 16 ASes of the fixed `TIER1` list in `site/assets/peergroups.js`
+  (the same list the path graph prefers). On ASPA Look Up a Tier 1 upstream missing from an ASPA, that CAIDA calls a
+  provider, comes first under "Add to ASPA" (a Tier 1 only sells transit); a Tier 1 peer stays under "usually no change";
+  and looking up a Tier 1 itself says its ASPA is expected to be AS0 only (a note when it lists providers or has no ASPA).
 - Colour themes: Auto (follows the system), Daylight, Midnight, Ocean, Sand. Picker in the header (`site/assets/theme.js`),
   saved in `localStorage`; theme colours are CSS variables per `[data-theme]` in `site/assets/style.css`.
 

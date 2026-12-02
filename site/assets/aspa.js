@@ -7,6 +7,7 @@ import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, o
   from "./pairregions.js";
 import { notInAspa } from "./hygienedata.js";
 import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
+import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
@@ -18,9 +19,14 @@ const pct = (x, digits = 1) => `${(x * 100).toFixed(digits)}%`;
 const small = (x) => (x * 100 < 0.1 ? `${(x * 100).toFixed(3)}%` : x * 100 < 1 ? `${(x * 100).toFixed(2)}%` : pct(x));
 const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
+const isTier1 = (asn) => TIER1.has(String(Number(asn)));
+/** "Tier 1" tag after the AS name: our fixed Tier 1 list (TIER1 in peergroups.js, the one the path graph uses). */
+const tier1Tag = (asn) => (isTier1(asn)
+  ? '<span class="t1-tag" title="Tier 1 network (our fixed list: it buys no transit, so its ASPA should be AS0)">Tier 1</span>' : "");
+
 function asChip(asn) {
   return `<span class="asn" data-asn="${esc(asn)}">` +
-    `<span class="asnum">AS${esc(asn)}</span><span class="asname"></span><span class="reg-tag" hidden></span>${IX_TAG}</span>`;
+    `<span class="asnum">AS${esc(asn)}</span><span class="asname"></span><span class="reg-tag" hidden></span>${tier1Tag(asn)}${IX_TAG}</span>`;
 }
 
 // Registry tag after AS names: who allocated the ASN (an APNIC NIR such as IRINN, or the RIR).
@@ -312,12 +318,16 @@ const REL = { provider: "provider", peer: "peer", customer: "customer", unknown:
  * ("Check"); peers and customers are folded away, since they usually need no ASPA entry.
  */
 function missingTable(asn, providers, seen) {
-  const { add, ix, check, other } = notInAspa(seen.all, providers, (a) => seen.rs?.has(String(a)));
+  const { add, ix, check, other } = notInAspa(seen.all, providers, (a) => seen.rs?.has(String(a)), isTier1);
   const advice = (o) => {
     if (seen.rs?.has(String(o.asn))) {
       return `<span class="seen-badge ixrs">IX route server</span> <span class="muted small">not a transit provider. If AS${esc(asn)}
         peers through this route server, list it: it puts its own AS in the path, so routes through it are ASPA invalid
         without it. If it sells AS${esc(asn)} transit, add it as a provider.</span>`;
+    }
+    if (o.rel === "provider" && isTier1(o.asn)) {
+      return `<span class="seen-badge add">Add to ASPA</span> <span class="muted small">a Tier 1 network only sells transit, so it is
+        AS${esc(asn)}'s provider${o.evidence === "weak" ? " (seen by few feeds: check the link is still in use)" : ""}</span>`;
     }
     if (o.rel === "provider") {
       return o.evidence === "weak"
@@ -325,7 +335,7 @@ function missingTable(asn, providers, seen) {
         : '<span class="seen-badge add">Add to ASPA</span> <span class="muted small">a provider not listed: routes through it are ASPA invalid</span>';
     }
     if (o.rel === "peer" || o.rel === "customer") {
-      return `<span class="muted small">usually no change: a ${esc(o.rel)} needs no ASPA entry</span>`;
+      return `<span class="muted small">usually no change: a ${isTier1(o.asn) ? `Tier 1 ${esc(o.rel)}` : esc(o.rel)} needs no ASPA entry</span>`;
     }
     return '<span class="seen-badge check">Check</span> <span class="muted small">relationship not known; add it if it is a provider</span>';
   };
@@ -386,7 +396,8 @@ async function showAspa(asn) {
     if (!current.length) {
       const old = (res.data || []).length;
       out.innerHTML = `<p class="notice">AS${esc(asn)} publishes no ASPA today${old ? " (it did earlier)" : ""}.
-        Paths through it cannot be checked with ASPA.</p>`;
+        Paths through it cannot be checked with ASPA.${isTier1(asn) ? ` As a Tier 1 network it buys no transit, so its ASPA
+        would be AS0 only (no providers).` : ""}</p>`;
       return;
     }
     const providers = [...new Set(current.map((r) => r.provider_asn))].sort((a, b) => a - b);
@@ -397,6 +408,10 @@ async function showAspa(asn) {
     const as0 = providers.length === 1 && providers[0] === 0;
     out.innerHTML = `<div class="aspa-card">
       <div class="aspa-head">${asChip(asn)} <span class="muted small">ASPA in the ${esc(tas)} RPKI · since ${esc(fmtDate(since))}</span></div>
+      ${isTier1(asn) ? `<p class="t1-note ${as0 ? "ok" : "warn"}">${as0
+        ? `<strong>Tier 1:</strong> AS0 is what a Tier 1 network is expected to publish, since it buys no transit.`
+        : `<strong>Tier 1:</strong> a Tier 1 network buys no transit, so its ASPA is expected to be AS0 only. This one lists
+          providers; check whether they are really providers (paid transit) or peers.`}</p>` : ""}
       ${as0 ? `<p><strong>AS0 only:</strong> AS${esc(asn)} declares that it has no upstream providers, so any path where
         it appears to have a provider is invalid.</p>${seen ? missingTable(asn, [], seen) : ""}`
         : `${providersTable(asn, providers.filter((p) => p !== 0), seen)}
