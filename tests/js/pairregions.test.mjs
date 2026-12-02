@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, allocatedBy, PAGE_SIZE, prefixRows, registryIndex } from "../../site/assets/pairregions.js";
+import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, allocatedBy, PAGE_SIZE, prefixRows, registryIndex, prefixGroups, splitAtHop } from "../../site/assets/pairregions.js";
 
 const doc = { cc: { IN: [[9583, 3], [133000, 10]], JP: [[173, 1]], AU: [[1221, 1]] } };
 const row = (customer_asn) => ({ customer_asn });
@@ -103,6 +103,29 @@ test("prefixRows: one row per prefix with its feeds, invalid/seen and paths thro
   assert.deepEqual(rows[0], { prefix: "161.248.124.0/24", seenInvalid: [16, 7], feeds: ["rrc00_AS7018", "route-views8_AS174"],
     paths: ["7018 174 140148 153292", "174 140148 153292"] });
   assert.equal(prefixRows({ ...d, prefixes: undefined })[1].seenInvalid, null);
+});
+
+test("prefixGroups: prefixes behind the same set of paths share one group, biggest first", () => {
+  const d = { paths: [["7018 6453 45117 17747", 1, ["rrc00_AS7018"]], ["174 6453 45117 17747", 1, ["route-views8_AS174"]],
+    ["174 45117 17747", 1, ["route-views8_AS174"]]],
+    routes: [["10.0.0.0/24", "rrc00_AS7018", 0], ["10.0.0.0/24", "route-views8_AS174", 1],
+      ["10.0.2.0/24", "rrc00_AS7018", 2],
+      ["10.0.1.0/24", "route-views8_AS174", 1], ["10.0.1.0/24", "rrc00_AS7018", 0]],
+    prefixes: { "10.0.0.0/24": [17, 7], "10.0.1.0/24": [17, 6] } };
+  const g = prefixGroups(d);
+  assert.equal(g.length, 2);
+  assert.deepEqual(g[0], { prefixes: [{ prefix: "10.0.0.0/24", seenInvalid: [17, 7], feeds: ["rrc00_AS7018", "route-views8_AS174"] },
+    { prefix: "10.0.1.0/24", seenInvalid: [17, 6], feeds: ["route-views8_AS174", "rrc00_AS7018"] }],
+    paths: ["7018 6453 45117 17747", "174 6453 45117 17747"], feeds: ["rrc00_AS7018", "route-views8_AS174"] });
+  assert.deepEqual(g[1], { prefixes: [{ prefix: "10.0.2.0/24", seenInvalid: null, feeds: ["rrc00_AS7018"] }],
+    paths: ["174 45117 17747"], feeds: ["rrc00_AS7018"] });
+});
+
+test("splitAtHop: head before the provider, tail from the provider on", () => {
+  const { head, tail } = splitAtHop("3320 6453 4755 45117 17747", 17747, 45117);
+  assert.deepEqual(head.map((h) => h.asn), ["3320", "6453", "4755"]);
+  assert.deepEqual(tail, [{ asn: "45117", hop: true }, { asn: "17747", hop: true }]);
+  assert.deepEqual(splitAtHop("1 2 3", 9, 8), { head: [{ asn: "1", hop: false }, { asn: "2", hop: false }, { asn: "3", hop: false }], tail: [] });
 });
 
 test("registryIndex: an APNIC NIR first, then the RIR", () => {

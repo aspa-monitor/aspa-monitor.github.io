@@ -479,6 +479,17 @@ table.list tr.pair-detail > td { font-family: var(--sans); }
   table.list.stack tr.pair-detail table thead { display: none; }
   table.list.stack tr.pair-detail table tr { padding: 8px 4px; }
 }
+/* Prefixes view: one block per set of AS paths; paths lined up on the hop that breaks ASPA */
+.pgroup { border: 1px solid var(--chip-line); border-radius: 10px; background: var(--card); padding: 8px 12px; margin: 8px 0; }
+.pg-prefixes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin-bottom: 6px; }
+.pg-prefixes > .muted { margin-right: 4px; }
+.pg-prefix { font-family: var(--mono); font-size: 0.9em; padding: 0 6px; border: 1px solid var(--chip-line); border-radius: 6px; white-space: nowrap; }
+.pg-ratio { font-family: var(--sans); font-size: 0.8em; color: var(--muted); margin-left: 5px; }
+.pg-prefix[hidden] { display: none; }
+.pg-more { font: inherit; font-size: 0.85em; cursor: pointer; background: none; border: none; color: var(--accent); padding: 0 4px; }
+.pg-paths { display: grid; grid-template-columns: max-content max-content; column-gap: 0.6ch; row-gap: 2px; font-size: 0.9em; overflow-wrap: normal; white-space: nowrap; }
+.pg-head { text-align: right; }
+.pg-paths span[title] { cursor: default; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0 4px; flex-wrap: wrap; }
 .pager-btn { font: inherit; font-size: 0.85em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--chip-line);
   background: var(--card); color: var(--accent); cursor: pointer; }

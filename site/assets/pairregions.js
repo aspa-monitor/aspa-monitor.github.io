@@ -81,6 +81,33 @@ export function prefixRows(d) {
   return [...by.values()];
 }
 
+/**
+ * prefixRows grouped by the set of AS paths through the pair: prefixes behind the same paths (usually one origin's
+ * whole block list) share one group, so the paths are listed once. Groups with the most prefixes first (ties keep
+ * the data's order); each group: {prefixes: [{prefix, seenInvalid, feeds}], paths, feeds (all feeds of its prefixes)}.
+ */
+export function prefixGroups(d) {
+  const by = new Map();
+  for (const r of prefixRows(d)) {
+    const key = [...r.paths].sort().join("|");
+    if (!by.has(key)) by.set(key, { prefixes: [], paths: r.paths, feeds: [] });
+    const g = by.get(key);
+    g.prefixes.push({ prefix: r.prefix, seenInvalid: r.seenInvalid, feeds: r.feeds });
+    for (const f of r.feeds) if (!g.feeds.includes(f)) g.feeds.push(f);
+  }
+  return [...by.values()].sort((a, b) => b.prefixes.length - a.prefixes.length);
+}
+
+/**
+ * A path split at the hop where it breaks ASPA, for lining paths up on that hop:
+ * {head: hops before the provider, tail: provider, customer and the rest}. No such hop: all in head.
+ */
+export function splitAtHop(path, customer, provider) {
+  const hops = markHop(path, customer, provider);
+  const i = hops.findIndex((h) => h.hop);
+  return i < 0 ? { head: hops, tail: [] } : { head: hops.slice(0, i), tail: hops.slice(i) };
+}
+
 
 /**
  * An AS path ("peer ... origin", as aspa-validation verified it) split into hops, marking the customer -> provider

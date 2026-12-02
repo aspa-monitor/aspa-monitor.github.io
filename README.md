@@ -56,7 +56,7 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   for 7 days. If RIPEstat fails or has no name, the page uses the site's own copy of RIPE NCC's
   [asn.txt](https://ftp.ripe.net/ripe/asnames/asn.txt) (all RIRs), shown in italics and cached for 1 day.
 - `/aspa/` — ASPA statistics, interim: fetched live in the browser from the free [BGPKIT API](https://bgpkit.com/api)
-  (`site/assets/aspa.js`, client in `site/assets/bgpkit.js`; ASes with ASPA, the day's path verdicts in BGPKIT's five buckets, top invalid
+  (`site/assets/aspa.js`, client in `site/assets/bgpkit.js`; the number of ASes with an ASPA, top invalid
   customer/provider pairs, and "ASPA Look Up" for any AS, whose providers are tagged "seen" or "not seen" as the AS's
   upstream in this portal's own feeds, from aspa-validation's hygiene data; below them, "Seen in our feeds, not in the ASPA"
   lists the upstreams our feeds saw that the ASPA leaves out, so the holder knows what to add: CAIDA providers first
@@ -72,9 +72,11 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   10 pairs a page (`site/assets/pairregions.js`). It lists every pair from this portal's own feeds, computed
   hourly by aspa-validation (`pipeline/validation.py` -> `data/validation/invalid_pairs.json`; only side "origin",
   where the customer sent the route to a provider its ASPA doesn't list; regions from the customer's country and
-  registry in that file). With our own data each row expands from its Prefixes number: one row per prefix (linked to
-  /lookup/, its feeds, the AS paths through the pair with the customer -> provider hop highlighted, and per prefix "invalid/seen" distinct paths when aspa-validation provides it), 10 rows a
-  page; each expanded pair says who allocated the customer AS (APNIC directly, or an NIR under APNIC such as IRINN,
+  registry in that file). With our own data each row expands from its Prefixes number: prefixes behind the same
+  set of AS paths share one block (`prefixGroups` in `site/assets/pairregions.js`; biggest first, 10 blocks a page): the
+  prefixes as links to /lookup/ with their "invalid/seen" distinct paths when aspa-validation provides it (first 12, then
+  "+N more"), then those paths once, one per line, lined up on the customer -> provider hop, which is highlighted
+  (`splitAtHop`); a path's feed is its tooltip, since the path starts with the feed's peer AS; each expanded pair says who allocated the customer AS (APNIC directly, or an NIR under APNIC such as IRINN,
   from APNIC's extended delegated statistics). The list itself is 10 pairs a page, with short AS names (aspa-validation's invalid_pair_details.json.gz -> `data/validation/pairs/
   <customer % 100>.json`, used only when it matches the pairs file and aspa-validation reports no mismatch). If that file is missing, it falls back to BGPKIT's top 200 pairs for the day with regions
   from APNIC's delegated statistics (`pipeline/asregions.py` -> `data/asregions/apnic.json`, which also lists the NIR blocks).

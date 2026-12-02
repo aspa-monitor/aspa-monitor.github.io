@@ -2,7 +2,7 @@
 // until aspa-validation publishes this site's own verdicts (client and 30-minute cache in bgpkit.js).
 import { fillNames } from "./asnames.js";
 import { api } from "./bgpkit.js";
-import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixRows, regionIndex,
+import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, allocatedBy, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex, splitAtHop,
   registryIndex }
   from "./pairregions.js";
 import { notInAspa } from "./hygienedata.js";
@@ -100,16 +100,31 @@ function detailTable(d, view, c, p, page) {
       <tbody>${pg.rows.map(([path, routes, feeds]) => `<tr><td data-label="AS path">${pathHtml(path, c, p)}</td><td class="num" data-label="Routes">${int(routes)}</td>
         <td data-label="Feeds">${feeds.map(feedLabel).join(", ")}</td></tr>`).join("")}</tbody></table></div>${pager(pg, d.paths.length, data)}`;
   }
-  // One row per prefix: how many of its distinct paths (all feeds) are ASPA invalid, which feeds saw it break here,
-  // and the invalid paths through this pair.
-  const rows = prefixRows(d);
-  const pg = pageOf(rows, page);
-  const pp = rows.some((r) => r.seenInvalid);
-  return `<div class="detail-scroll"><table class="list detail"><thead><tr><th>Prefix</th>${pp ? '<th class="num" title="distinct AS paths seen for this prefix in all feeds that are ASPA invalid">Paths ASPA invalid</th>' : ""}<th>Feeds</th><th>AS paths through this pair</th></tr></thead>
-    <tbody>${pg.rows.map((r) => `<tr><td data-label="Prefix"><a href="/lookup/?q=${encodeURIComponent(r.prefix)}&amp;source=${encodeURIComponent(r.feeds[0])}">${esc(r.prefix)}</a></td>
-      ${pp ? `<td class="num" data-label="Paths ASPA invalid">${r.seenInvalid ? `${int(r.seenInvalid[1])}/${int(r.seenInvalid[0])}` : "—"}</td>` : ""}
-      <td data-label="Feeds">${r.feeds.map(feedLabel).join(", ")}</td>
-      <td data-label="AS paths">${r.paths.map((x) => `<div>${pathHtml(x, c, p)}</div>`).join("")}</td></tr>`).join("")}</tbody></table></div>${pager(pg, rows.length, data)}`;
+  // Prefixes behind the same AS paths share one block: the prefixes as links (with "invalid/seen" distinct paths,
+  // all feeds), then those paths once, lined up on the hop that breaks ASPA. Each path starts with the feed's peer,
+  // so the feed name is the path's tooltip instead of a column.
+  const groups = prefixGroups(d);
+  const pg = pageOf(groups, page);
+  const pathFeeds = new Map(d.paths.map(([path, , feeds]) => [path, feeds]));
+  const hops = (list) => list.map((h) => `<span class="${h.hop ? "hop" : ""}">${esc(h.asn)}</span>`).join(" ");
+  const ratio = (x) => x.seenInvalid ? `<span class="pg-ratio" title="distinct AS paths for this prefix, all feeds: ASPA invalid / seen">${int(x.seenInvalid[1])}/${int(x.seenInvalid[0])}</span>` : "";
+  const link = (x) => `<a class="pg-prefix" href="/lookup/?q=${encodeURIComponent(x.prefix)}&amp;source=${encodeURIComponent(x.feeds[0])}">${esc(x.prefix)}${ratio(x)}</a>`;
+  const SHOW = 12; // prefixes shown before "+N more"
+  const block = (g) => {
+    const more = g.prefixes.length - SHOW;
+    const list = g.prefixes.map((x, i) => (i < SHOW ? link(x) : link(x).replace("<a ", "<a hidden "))).join("")
+      + (more > 0 ? `<button type="button" class="pg-more">+${int(more)} more</button>` : "");
+    const rows = g.paths.map((path) => {
+      const { head, tail } = splitAtHop(path, c, p);
+      const feeds = (pathFeeds.get(path) || []).map((f) => feedNames?.[f] || f).join(", ");
+      return `<span class="pg-head" title="${esc(feeds)}">${hops(head)}</span><span class="pg-tail" title="${esc(feeds)}">${hops(tail)}</span>`;
+    }).join("");
+    return `<div class="pgroup"><div class="pg-prefixes"><span class="muted small">${int(g.prefixes.length)} prefix${g.prefixes.length === 1 ? "" : "es"} ·
+      ${int(g.paths.length)} path${g.paths.length === 1 ? "" : "s"} · ${int(g.feeds.length)} feed${g.feeds.length === 1 ? "" : "s"}</span>${list}</div>
+      <div class="detail-scroll"><div class="aspath pg-paths">${rows}</div></div></div>`;
+  };
+  return `${groups.length > 1 ? `<p class="muted small">${int(groups.length)} groups of prefixes; prefixes behind the same AS paths are grouped.</p>` : ""}
+    ${pg.rows.map(block).join("")}${pager(pg, groups.length, data)}`;
 }
 
 /** Open (or switch, or close) the details row under a pair's row. */
@@ -156,6 +171,12 @@ async function showDetails(btn, page = 1) {
 }
 
 document.addEventListener("click", (e) => {
+  const more = e.target.closest(".pg-more");
+  if (more) { // "+N more" prefixes in a group: show them all
+    more.parentElement.querySelectorAll(".pg-prefix[hidden]").forEach((a) => { a.hidden = false; });
+    more.remove();
+    return;
+  }
   const b = e.target.closest(".pair-open, .pager-btn[data-c], .detail-view");
   if (!b) return;
   e.preventDefault();
