@@ -153,7 +153,10 @@ function renderSource(res, q, src, multi, aspa) {
   const { match, exact, covering, moreSpecifics, unloaded, moreBase } = res;
   const asOf = new Date(src.as_of);
   let head;
-  if (!match) {
+  if (!match && src.feed === "partial") {
+    head = `<p class="muted"><span class="feed-tag">partial feed</span> No route in this source covers <code>${esc(q.text)}</code>,
+      which is normal here: this peer sends only part of the table.${src.note ? ` ${esc(src.note)}` : ""}</p>`;
+  } else if (!match) {
     head = `<p class="notice">No route in this source covers <code>${esc(q.text)}</code>.</p>`;
   } else if (q.isAddress) {
     head = `<p>Longest match for <code>${esc(q.text)}</code>: <strong>${esc(match.prefix)}</strong></p>`;
@@ -200,11 +203,13 @@ function peerTabs(done) {
   const tabs = done.map(({ src, res, error }) => {
     const none = error || !res || !res.match;
     const id = `peer-tab-${src.name.replace(/[^\w-]/g, "_")}`;
-    const tip = `${sourceLabel(src)} · ${collectorLabel(src)}${error ? " · could not load" : none ? " · no route" : ""}`;
+    const partial = src.feed === "partial";
+    const tip = `${sourceLabel(src)} · ${collectorLabel(src)}${partial ? " · partial feed (not a full table)" : ""}` +
+      (error ? " · could not load" : none ? (partial ? " · no route (normal for a partial feed)" : " · no route") : "");
     return `<button type="button" role="tab" class="peer-tab${none ? " none" : ""}" id="${esc(id)}" data-source="${esc(src.name)}"
       aria-selected="${src.name === active}" tabindex="${src.name === active ? 0 : -1}" title="${esc(tip)}">` +
       `<i class="swatch" style="--sw:transparent"></i>` + // coloured once the graph says who it drew (tabColours)
-      `${esc(peerShort(src))}</button>`;
+      `${esc(peerShort(src))}${partial ? ' <span class="feed-tag">partial</span>' : ""}</button>`;
   }).join("");
   const panels = done.map(({ src, html }) => html.replace('<section class="source-result"',
     `<section class="source-result" role="tabpanel"${src.name === active ? "" : " hidden"}`)).join("");
@@ -259,7 +264,7 @@ function fillSources() {
     const k = collectorLabel(s);
     if (!groups.has(k)) groups.set(k, []);
     const where = siteLabel(s);
-    const text = where ? `${sourceLabel(s)} · ${where}` : sourceLabel(s);
+    const text = (where ? `${sourceLabel(s)} · ${where}` : sourceLabel(s)) + (s.feed === "partial" ? " · partial feed" : "");
     groups.get(k).push(`<option value="${esc(s.name)}">${esc(text)}</option>`);
   }
   select.innerHTML = '<option value="all">All sources</option>' +

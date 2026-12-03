@@ -211,7 +211,7 @@ def shard_source(source: dict, work: Path, out: Path) -> dict:
     }
     total_bytes += _write_json(dest / "index.json", index)
 
-    archive, note, region = source.get("archive"), source.get("note"), source.get("region")
+    archive, note, region, feed = source.get("archive"), source.get("note"), source.get("region"), source.get("feed")
     meta = source.get("meta")
     if meta and (work / meta).exists():
         data = (work / meta).read_bytes()
@@ -222,6 +222,7 @@ def shard_source(source: dict, work: Path, out: Path) -> dict:
             archive = archive or msrc.get("archive")
             note = note or msrc.get("note")
             region = region or msrc.get("region")
+            feed = feed or msrc.get("feed")
         except (ValueError, AttributeError):
             pass
 
@@ -239,6 +240,9 @@ def shard_source(source: dict, work: Path, out: Path) -> dict:
         # UN M49 sub-region where the peer's network mainly operates (optional), for "Peers near you".
         # The page ignores a value it doesn't know (site/assets/regions.js).
         "region": region.strip() if isinstance(region, str) and region.strip() else None,
+        # "partial" for a peer that by design sends only part of the table (e.g. research and education routes);
+        # absent upstream means a full table, written here as null. The note says why.
+        "feed": "partial" if feed == "partial" else None,
         "as_of": source["as_of"],
         "routes": index["counts"]["routes"],
         "v4": index["counts"]["v4"],
