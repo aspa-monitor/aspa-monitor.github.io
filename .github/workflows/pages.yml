@@ -68,6 +68,11 @@ jobs:
         continue-on-error: true  # optional: /aspa/ then shows BGPKIT's top pairs instead
         run: python -m pipeline.validation download --work work/validation
 
+      - name: Download this portal's own RPKI summary (rpki-aspa-data)
+        if: steps.check.outputs.changed == 'true'
+        continue-on-error: true  # optional: /aspa/ then shows no ASPA count
+        run: python -m pipeline.rpki download --work work/rpki
+
       - name: Download APNIC delegated ASNs (India / AP region choice on /aspa/, interim)
         if: steps.check.outputs.changed == 'true'
         continue-on-error: true  # optional: /aspa/ then offers only the World view
@@ -90,7 +95,7 @@ jobs:
 
       - name: Build site
         if: steps.check.outputs.changed == 'true'
-        run: python -m pipeline.build_site --ris-work work/ris --asnames work/asn.txt --aspa work/aspas.json --asregions work/delegated-apnic-extended-latest --validation work/validation --nro work/nro-delegated-stats --ixrs work/peeringdb-route-servers.json --out _site
+        run: python -m pipeline.build_site --ris-work work/ris --asnames work/asn.txt --aspa work/aspas.json --asregions work/delegated-apnic-extended-latest --validation work/validation --rpki work/rpki --nro work/nro-delegated-stats --ixrs work/peeringdb-route-servers.json --out _site
 
       - uses: actions/upload-pages-artifact@v4
         if: steps.check.outputs.changed == 'true'

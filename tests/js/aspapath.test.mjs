@@ -25,7 +25,18 @@ test("one peering link at the top is allowed", () => {
   // 1 up to 2; 2-3 neither lists the other (a peer link); 3 down to 4.
   const r = v({ 1: [2], 2: [9], 3: [8], 4: [3] }, "4 3 2 1");
   assert.equal(r.verdict, "valid");
-  assert.match(r.reason, /AS2 – AS3 at the top/);
+  assert.match(r.reason, /up to AS2, which passed the route sideways to AS3, and comes down from AS3 to the peer/);
+  assert.match(r.reason, /\(AS3's ASPA does not list AS2; AS2's ASPA does not list AS3\), so ASPA counts it as a peering link/);
+  // Peer at the top (no down-ramp), the far side without an ASPA: the Bharat Datacenter case.
+  const t = v({ 1: [2], 2: [3], 4: [8] }, "4 3 2 1");
+  assert.equal(t.verdict, "valid");
+  assert.match(t.reason, /up to AS3, which passed the route sideways to AS4, the peer\. No ASPA makes AS3 – AS4/);
+  assert.match(t.reason, /\(AS4's ASPA does not list AS3; AS3 has no ASPA\)/);
+  // The origin itself at the top: 1 peers with 2, 2 comes down to the peer 3.
+  const o = v({ 1: [9], 3: [2] }, "3 2 1");
+  assert.equal(o.verdict, "valid");
+  assert.match(o.reason, /^The origin AS1 passed the route sideways to AS2, and comes down from AS2 to the peer/);
+  assert.match(o.reason, /\(AS2 has no ASPA; AS1's ASPA does not list AS2\)/);
   assert.match(v({ 1: [2], 2: [3], 3: [4] }, "4 3 2 1").reason, /^Every pair is authorised/);
   assert.match(r.pairs.find((p) => p.far === "2").text, /peering link at the top/);
 });

@@ -1,5 +1,6 @@
-// ASPA statistics page. Interim: everything comes live from the free BGPKIT API (CORS-enabled, no key),
-// until aspa-validation publishes this site's own verdicts (client and 30-minute cache in bgpkit.js).
+// ASPA statistics page. Own data: the ASPA count (rpki-aspa-data, data/rpki/summary.json) and the invalid pairs
+// (aspa-validation). The free BGPKIT API (client and 30-minute cache in bgpkit.js) serves the ASPA Look Up and,
+// only when our pairs did not load, its top pairs.
 import { fillNames } from "./asnames.js";
 import { api } from "./bgpkit.js";
 import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex, splitAtHop,
@@ -44,9 +45,10 @@ async function fillRegistry(root) {
   }
 }
 
-function renderTiles(summary) {
+/** Tiles from this portal's own RPKI summary (rpki-aspa-data's latest rpki-client run). */
+function renderTiles(rpki) {
   const tiles = [
-    [int(summary.aspa_customers), "ASes with an ASPA", `RPKI snapshot ${fmtDate(summary.snapshot_date)}`],
+    [int(rpki.aspas), "ASes with an ASPA", `valid now · RPKI as of ${formatIST(new Date(rpki.as_of))}`],
   ];
   $("#tiles").innerHTML = tiles.map(([v, l, s]) =>
     `<div class="tile"><div class="tile-value">${esc(v)}</div><div class="tile-label">${esc(l)}</div>` +
@@ -429,20 +431,18 @@ document.addEventListener("click", (e) => {
   const status = $("#aspa-status");
   const hashAsn = (location.hash.match(/asn=(\d+)/) || [])[1];
   if (hashAsn) { $("#asn").value = hashAsn; showAspa(hashAsn); }
-  const [summary, pairs] = await Promise.allSettled([
-    api("summary"), api("aspa/invalid-pairs?limit=200"), loadPairs(),
+  const [rpki, pairs] = await Promise.all([
+    getJson("/data/rpki/summary.json"), api("aspa/invalid-pairs?limit=200").catch(() => null), loadPairs().catch(() => null),
   ]);
-  const failed = [summary, pairs].filter((r) => r.status === "rejected");
-  if (summary.status === "fulfilled") renderTiles(summary.value);
-  if (pairs.status === "fulfilled") pairsState.bgpkit = pairs.value;
+  if (rpki?.aspas) renderTiles(rpki);
+  if (pairs) pairsState.bgpkit = pairs;
   renderPairs(); // this portal's own pairs, or BGPKIT's when ours did not load
-  if (failed.length === 2) {
-    status.className = "banner stale";
-    status.textContent = `BGPKIT did not answer (${failed[0].reason.message}). The ASPA statistics will be back when it does.`;
+  if (rpki?.as_of) {
+    status.className = "banner";
+    status.innerHTML = `RPKI data as of <strong>${esc(formatIST(new Date(rpki.as_of)))}</strong>, from this portal's own
+      ${esc(rpki.validator || "RPKI validator")} run${rpki.trust_anchors?.length ? ` over ${rpki.trust_anchors.length} RIR trust anchors` : ""}.`;
   } else {
-    const day = summary.status === "fulfilled" ? summary.value.snapshot_date : null;
-    status.className = failed.length ? "banner stale" : "banner";
-    status.innerHTML = (day ? `ASPA data for <strong>${esc(fmtDate(day))}</strong> (RPKI snapshot), ` : "") +
-      `live from <a href="https://bgpkit.com/api">BGPKIT</a>.` + (failed.length ? " Some parts did not load; try reloading." : "");
+    status.className = "banner stale";
+    status.textContent = "This portal's RPKI summary did not load, so the ASPA count is missing. Try reloading.";
   }
 })();

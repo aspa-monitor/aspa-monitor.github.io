@@ -32,10 +32,11 @@
   </header>
   <main>
     <h1>ASPA statistics</h1>
-    <p id="aspa-status" class="banner">Loading ASPA statistics from BGPKIT…</p>
+    <p id="aspa-status" class="banner">Loading ASPA statistics…</p>
     <p class="muted small">ASPA lets an AS publish, in the RPKI, which ASes are its upstream providers, so routers can
-      spot paths that could not have happened (route leaks and some hijacks). Until this site publishes its own
-      verdicts, these numbers come live from the free <a href="https://bgpkit.com/api">BGPKIT API</a>.</p>
+      spot paths that could not have happened (route leaks and some hijacks). The ASPA count and the invalid pairs
+      come from this portal's own RPKI validation and RIS / RouteViews feeds, refreshed hourly; the ASPA Look Up uses
+      the free <a href="https://bgpkit.com/api">BGPKIT API</a>.</p>
 
     <div id="tiles" class="tiles" aria-live="polite"></div>
 
@@ -61,7 +62,7 @@
     <p class="disclaimer"><strong>Disclaimer:</strong> this is a best-effort project, provided as is and without
       any warranty. Data can be delayed, incomplete or wrong. Check important findings against other sources
       before acting on them.</p>
-    <p>ASPA statistics: <a href="https://bgpkit.com/api">BGPKIT API</a>. Routing data: <a href="https://ris.ripe.net/">RIPE NCC RIS</a> and <a href="https://www.routeviews.org/">RouteViews</a>.
+    <p>ASPA data: this portal's own rpki-client run; ASPA Look Up: <a href="https://bgpkit.com/api">BGPKIT API</a>. Routing data: <a href="https://ris.ripe.net/">RIPE NCC RIS</a> and <a href="https://www.routeviews.org/">RouteViews</a>.
       Times are IST (UTC+05:30).<!--built--></p>
   </footer>
 </body>

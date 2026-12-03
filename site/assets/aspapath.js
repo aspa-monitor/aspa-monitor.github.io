@@ -70,9 +70,16 @@ export function verifyPath(aspas, hops) {
   }
   if (minUp + minDown === N) {
     // The proven climbs meet with one pair between them, AS(minUp) - AS(minUp+1): ASPA allows one peering link there.
+    // The route went a -> b; neither side's ASPA makes the other its provider.
     const a = seq[minUp - 1], b = seq[minUp];
-    return finish("valid", "The path climbs from the origin through providers listed in ASPAs and comes down to the " +
-      `peer the same way, with ${asl(a)} – ${asl(b)} at the top; ASPA allows that one pair to be a peering link.`);
+    const start = minUp > 1
+      ? `The path climbs from the origin through providers listed in ASPAs up to ${asl(a)}, which passed the route sideways to ${asl(b)}`
+      : `The origin ${asl(a)} passed the route sideways to ${asl(b)}`;
+    const end = minDown > 1 ? `, and comes down from ${asl(b)} to the peer through providers listed in ASPAs.` : ", the peer.";
+    const says = (x, y) => (!aspas.has(String(x)) ? `${asl(x)} has no ASPA`
+      : aspas.get(String(x)).has("0") ? `${asl(x)}'s ASPA says it has no providers` : `${asl(x)}'s ASPA does not list ${asl(y)}`);
+    return finish("valid", start + end + ` No ASPA makes ${asl(a)} – ${asl(b)} a customer-to-provider link ` +
+      `(${says(b, a)}; ${says(a, b)}), so ASPA counts it as a peering link, and allows one peering link at the top of a path.`);
   }
   if (maxUp + maxDown < N) {
     // The climb from the origin stops at AS(maxUp) -> AS(maxUp+1), the one from the peer at AS(N-maxDown+1) -> AS(N-maxDown).

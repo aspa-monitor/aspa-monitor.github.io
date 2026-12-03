@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from pipeline import asnames, aspa, asregions, validation
+from pipeline import asnames, aspa, asregions, rpki, validation
 from pipeline.ris import fetch, shard
 from pipeline.timefmt import IST, now_ist, parse_iso
 
@@ -90,6 +90,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--asnames", type=Path, help="RIPE asn.txt for backup AS names (optional)")
     ap.add_argument("--validation", type=Path, help="work dir of `pipeline.validation download` (optional)")
+    ap.add_argument("--rpki", type=Path, help="work dir of `pipeline.rpki download`, for /aspa/'s ASPA count (optional)")
     ap.add_argument("--nro", type=Path, help="NRO combined delegated stats, for registry tags after AS names (optional)")
     ap.add_argument("--ixrs", type=Path, help="PeeringDB route-server networks, for the IX RS tag (optional)")
     ap.add_argument("--asregions", type=Path, help="APNIC delegated stats for /aspa/'s India / AP region choice (optional)")
@@ -112,6 +113,7 @@ def main(argv=None) -> int:
     asregions.build(args.asregions, args.out / "data" / "asregions")
     asregions.build_nro(args.nro, args.out / "data" / "asregions")
     asregions.build_ixrs(args.ixrs, args.out / "data" / "asregions")
+    rpki.build(args.rpki, args.out / "data" / "rpki")
     validation.build(args.validation, args.out / "data" / "validation")
     validation.build_details(args.validation, args.out / "data" / "validation")  # after build(): checks against it
     validation.build_hygiene(args.validation, args.out / "data" / "validation")
