@@ -1,5 +1,5 @@
 // IX route servers: ASNs PeeringDB lists with network type "Route Server" (data/asregions/ixrs.json, built daily
-// from PeeringDB by pipeline/asregions.py). Used for the "IX RS" tag after AS names and for ASPA Look Up's advice.
+// from PeeringDB by pipeline/asregions.py). Used for the "IX" tag after AS names and for ASPA Look Up's advice.
 // The type is self-declared in PeeringDB, so a few transit networks carry it too.
 import { fetchRetry } from "./retry.js";
 
@@ -20,9 +20,9 @@ export async function fillIx(root) {
   for (const t of root.querySelectorAll(".asn > .ix-tag[hidden]")) {
     const name = rs.get(String(Number(t.parentElement.dataset.asn)));
     if (name == null) continue;
-    t.title = `IX route server in PeeringDB${name ? `: ${name}` : ""}`;
+    t.title = `IX route server (listed as one in PeeringDB)${name ? `: ${name}` : ""}`;
     t.hidden = false;
   }
 }
 
-export const IX_TAG = '<span class="ix-tag" hidden>IX RS</span>';
+export const IX_TAG = '<span class="ix-tag" hidden>IX</span>';

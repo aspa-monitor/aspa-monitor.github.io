@@ -101,7 +101,7 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   On /aspa/ (the pairs list and ASPA Look Up) each AS name is followed by a registry tag: the APNIC NIR that allocated it
   (IRINN, JPNIC, KRNIC, TWNIC, CNNIC, IDNIC, VNNIC; from APNIC's extended delegated statistics) or else its RIR (from the
   NRO combined delegated stats: `pipeline/asregions.py download-nro` -> `data/asregions/rir.json`).
-- An **IX RS** tag (on /aspa/ and /hygiene/) marks ASNs that PeeringDB lists with network type "Route Server"
+- An **IX** tag (on /aspa/ and /hygiene/) marks ASNs that PeeringDB lists with network type "Route Server"
   (`pipeline/asregions.py download-ixrs` -> `data/asregions/ixrs.json`, about 730 ASNs; `site/assets/ixrs.js`). The type
   is self-declared in PeeringDB, so a few transit networks carry it too; the page says so.
 - A **Tier 1** tag (on /aspa/ and /hygiene/) marks the 16 ASes of the fixed `TIER1` list in `site/assets/peergroups.js`
@@ -135,7 +135,7 @@ manifest.json                 sources, upstream generated_at / as_of, build time
 ../asnames/<asn % 100>.json   backup AS names {"<asn>": "<name>"}, rebuilt every deploy (step skipped if asn.txt fails)
 ../aspa/aspas.json            validated ASPAs {"aspas": {"<customer AS>": [provider AS, ...]}, source_time, built, counts}
 ../asregions/apnic.json       APNIC-delegated ASNs per economy {"cc": {"IN": [[first ASN, count], ...]}} (interim, /aspa/ pairs choice)
-../asregions/ixrs.json        IX route-server ASNs from PeeringDB {"rs": {"<asn>": "<name>"}, count, built} (IX RS tag)
+../asregions/ixrs.json        IX route-server ASNs from PeeringDB {"rs": {"<asn>": "<name>"}, count, built} (IX tag)
 ../validation/invalid_pairs.json  this portal's own invalid ASPA pairs (aspa-validation, side "origin"), compact rows + "fields"
 ../validation/hygiene/         summary.json (rows + missing providers) and asn/<asn % 100>.json (full aspa-validation entries)
 ../validation/pairs/<n>.json    per-pair AS paths and routes for /aspa/'s expandable rows (customer % 100)

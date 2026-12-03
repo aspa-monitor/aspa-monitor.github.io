@@ -5,6 +5,8 @@ import { fillNames } from "./asnames.js";
 import { IX_TAG, fillIx } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
+import { showCustomers } from "./aspacustomers.js";
+import { whoisButton, wireWhois } from "./whois.js";
 import { GROUPS, GROUP_ORDER, RIRS, byCountry, groupCounts, inScope, missingLists, shardOf, summaryRows }
   from "./hygienedata.js";
 
@@ -135,8 +137,13 @@ async function showCard(asn) {
     return;
   }
   if (!a) {
-    out.innerHTML = `<div class="h-card-box"><p>AS${esc(asn)} has no ASPA in this hour's data, so there is nothing to compare.
-      <a href="/aspa/#asn=${esc(asn)}">Check its ASPA on the ASPA page</a> (BGPKIT's daily view).</p></div>`;
+    out.innerHTML = `<div class="h-card-box"><h3><span class="asn-w">${asChip(asn)}${whoisButton(asn)}</span></h3>
+      <p>AS${esc(asn)} has no ASPA in this hour's data, so there is nothing to compare.
+      <a href="/aspa/#asn=${esc(asn)}">Check its ASPA on the ASPA page</a> (BGPKIT's daily view).</p>
+      <div class="h-customers"></div></div>`;
+    fillNames(out);
+    fillIx(out);
+    showCustomers(out.querySelector(".h-customers"), asn, asChip, (el) => { fillNames(el); fillIx(el); }, "h4");
     return;
   }
   const g = GROUPS[a.group] || { name: a.group, text: "", tone: "info" };
@@ -156,7 +163,7 @@ async function showCard(asn) {
   const age = a.aspa ? `<p class="muted small">ASPA first seen ${esc(dayIST(a.aspa.first_seen))}, last changed ${esc(dayIST(a.aspa.last_change))},
       ${int(a.aspa.changes)} change(s).</p>` : "";
   out.innerHTML = `<div class="h-card-box">
-    <h3>${asChip(a.asn)}</h3>
+    <h3><span class="asn-w">${asChip(a.asn)}${whoisButton(a.asn)}</span></h3>
     <p class="muted small">${esc(country(a.cc))} · registry ${esc(RIR_NAME[a.rir] || a.rir)} · ASPA published under
       ${esc((a.tas || []).map((t) => RIR_NAME[t] || t).join(", ") || "—")} · ${int(a.origin_routes)} routes originated in our feeds</p>
     <p><span class="h-group ${esc(g.tone)}">${esc(g.name)}</span>${a.evidence ? ` ${evTag(a.evidence)}` : ""}</p>
@@ -169,11 +176,13 @@ async function showCard(asn) {
     <h4>Providers in the ASPA</h4>
     <table class="list stack"><thead><tr><th>Provider</th><th>CAIDA relationship</th><th>In our feeds</th></tr></thead><tbody>${declared}</tbody></table>
     ${age}
+    <div class="h-customers"></div>
     <p class="small"><a href="/aspa/#asn=${esc(a.asn)}">ASPA page</a>${(a.missing || []).length ? ` · Radar: ${a.missing.map((m) =>
       `<a href="${RADAR}${esc(m)}-${esc(a.asn)}" target="_blank" rel="noopener">AS${esc(m)} → AS${esc(a.asn)}</a>`).join(", ")}` : ""}</p>
   </div>`;
   fillNames(out);
   fillIx(out);
+  showCustomers(out.querySelector(".h-customers"), a.asn, asChip, (el) => { fillNames(el); fillIx(el); }, "h4");
 }
 
 $("#hygiene-form").addEventListener("submit", (e) => {
@@ -204,6 +213,7 @@ window.addEventListener("hashchange", () => {
 });
 
 (async function init() {
+  wireWhois();
   const hashAsn = (location.hash.match(/asn=(?:AS)?(\d+)/i) || [])[1];
   try {
     state.doc = await getJson(`${BASE}summary.json`);

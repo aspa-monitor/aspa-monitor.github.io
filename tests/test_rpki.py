@@ -41,5 +41,29 @@ class TestRpkiSummary(unittest.TestCase):
             self.assertEqual(json.loads((out / "summary.json").read_text())["aspas"], 4448)
 
 
+class TestRpkiCustomers(unittest.TestCase):
+    ASPAS = {"schema_version": 1, "as_of": MANIFEST["as_of"], "count": 3, "aspas": [
+        {"customer_asn": 148000, "providers": [9829, 9885], "tas": ["apnic"]},
+        {"customer_asn": 17747, "providers": [9885], "tas": ["apnic"]},
+        {"customer_asn": 174, "providers": [0], "tas": ["arin"]}]}
+
+    def test_reverse_index_sharded_by_provider(self):
+        m = {**MANIFEST, "counts": {**MANIFEST["counts"], "aspas": 3}}
+        shards = rpki.customer_shards(self.ASPAS, m)
+        self.assertEqual(sorted(shards), [29, 85])
+        self.assertEqual(shards[85]["customers"]["9885"], [[17747, ["apnic"]], [148000, ["apnic"]]])
+        self.assertEqual(shards[29]["customers"], {"9829": [[148000, ["apnic"]]]})  # AS0 is not a provider
+        self.assertEqual(shards[85]["as_of"], MANIFEST["as_of"])
+
+    def test_other_snapshot_or_count_is_refused(self):
+        m = {**MANIFEST, "counts": {**MANIFEST["counts"], "aspas": 3}}
+        with self.assertRaises(ValueError):
+            rpki.customer_shards({**self.ASPAS, "as_of": "2026-12-03T07:03:09+05:30"}, m)
+        with self.assertRaises(ValueError):
+            rpki.customer_shards(self.ASPAS, MANIFEST)  # manifest says 4448
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(rpki.build_customers(Path(d), Path(d) / "out"))
+
+
 if __name__ == "__main__":
     unittest.main()

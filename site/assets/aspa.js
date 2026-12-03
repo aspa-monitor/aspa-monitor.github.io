@@ -10,6 +10,8 @@ import { notInAspa } from "./hygienedata.js";
 import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
+import { showCustomers } from "./aspacustomers.js";
+import { whoisButton, wireWhois } from "./whois.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
 
@@ -22,6 +24,10 @@ const isTier1 = (asn) => TIER1.has(String(Number(asn)));
 /** "Tier 1" tag after the AS name: our fixed Tier 1 list (TIER1 in peergroups.js, the one the path graph uses). */
 const tier1Tag = (asn) => (isTier1(asn)
   ? '<span class="t1-tag" title="Tier 1 network (our fixed list: it buys no transit, so its ASPA should be AS0)">Tier 1</span>' : "");
+
+/** An AS chip followed by its WHOIS (i) button. */
+const asChipWhois = (asn) => `<span class="asn-w">${asChip(asn)}${whoisButton(asn)}</span>`;
+const fillChips = (root) => { fillNames(root); fillRegistry(root); fillIx(root); };
 
 function asChip(asn) {
   return `<span class="asn" data-asn="${esc(asn)}">` +
@@ -247,7 +253,7 @@ function pairsTable(rows, own) {
     : own ? `<td class="num" data-label="Invalid paths">${int(r.invalid_paths)}</td><td class="num" data-label="Routes">${int(r.routes)}</td>${feeds(r)}`
       : `<td class="num" data-label="Invalid paths">${int(r.invalid_paths)}</td><td class="num" data-label="Observations">${int(r.invalid_observations)}</td>`);
   return `<table class="list stack pairs-table"><thead><tr><th>Customer AS</th><th>Provider AS seen</th>${head}<th>Check</th></tr></thead><tbody>${rows.map((r) =>
-    `<tr data-pair="${esc(r.customer_asn)}-${esc(r.provider_asn)}"><td data-label="Customer">${asChip(r.customer_asn)}</td><td data-label="Provider">${asChip(r.provider_asn)}</td>
+    `<tr data-pair="${esc(r.customer_asn)}-${esc(r.provider_asn)}"><td data-label="Customer">${asChipWhois(r.customer_asn)}</td><td data-label="Provider">${asChipWhois(r.provider_asn)}</td>
       ${cells(r)}
       <td data-label="Check"><a href="#asn=${esc(r.customer_asn)}" class="show-aspa" data-asn="${esc(r.customer_asn)}">ASPA</a> ·
         <a href="${RADAR}${esc(r.provider_asn)}-${esc(r.customer_asn)}" target="_blank" rel="noopener">Radar</a></td></tr>`).join("")}
@@ -379,7 +385,7 @@ function missingTable(asn, providers, seen) {
     ${main.length ? `<table class="list stack prov-table miss-table">${head}<tbody>${main.map(row).join("")}</tbody></table>` : ""}
     ${other.length ? `<details class="miss-other"><summary>${int(other.length)} upstream${other.length === 1 ? "" : "s"} CAIDA calls a peer or
       customer (usually no change)</summary><table class="list stack prov-table miss-table">${head}<tbody>${other.map(row).join("")}</tbody></table></details>` : ""}
-    <p class="muted small">Relationships are CAIDA's AS relationship inference; "IX RS" marks ASNs PeeringDB lists as a route
+    <p class="muted small">Relationships are CAIDA's AS relationship inference; "IX" marks ASNs PeeringDB lists as an IX route
       server (self-declared there, so check it). A route server that leaves its AS out of the path never shows up here. An upstream seen by few feeds (weak evidence) may be a
       short-lived or leaked path, so check it before adding.</p>`;
 }
@@ -418,9 +424,12 @@ async function showAspa(asn) {
     const current = (res.data || []).filter((r) => r.last_seen == null);
     if (!current.length) {
       const old = (res.data || []).length;
-      out.innerHTML = `<p class="notice">AS${esc(asn)} publishes no ASPA today${old ? " (it did earlier)" : ""}.
+      out.innerHTML = `<div class="aspa-card"><div class="aspa-head">${asChipWhois(asn)}</div>
+        <p class="notice">AS${esc(asn)} publishes no ASPA today${old ? " (it did earlier)" : ""}.
         Paths through it cannot be checked with ASPA.${isTier1(asn) ? ` As a Tier 1 network it buys no transit, so its ASPA
-        would be AS0 only (no providers).` : ""}</p>`;
+        would be AS0 only (no providers).` : ""}</p><div class="aspa-customers"></div></div>`;
+      fillChips(out);
+      showCustomers(out.querySelector(".aspa-customers"), asn, asChip, fillChips);
       return;
     }
     const providers = [...new Set(current.map((r) => r.provider_asn))].sort((a, b) => a - b);
@@ -430,7 +439,7 @@ async function showAspa(asn) {
     const since = current.map((r) => r.first_seen).sort()[0];
     const as0 = providers.length === 1 && providers[0] === 0;
     out.innerHTML = `<div class="aspa-card">
-      <div class="aspa-head">${asChip(asn)} <span class="muted small">ASPA in the ${esc(tas)} RPKI · since ${esc(fmtDate(since))}</span></div>
+      <div class="aspa-head">${asChipWhois(asn)} <span class="muted small">ASPA in the ${esc(tas)} RPKI · since ${esc(fmtDate(since))}</span></div>
       ${isTier1(asn) ? `<p class="t1-note ${as0 ? "ok" : "warn"}">${as0
         ? `<strong>Tier 1:</strong> AS0 is what a Tier 1 network is expected to publish, since it buys no transit.`
         : `<strong>Tier 1:</strong> a Tier 1 network buys no transit, so its ASPA is expected to be AS0 only. This one lists
@@ -442,11 +451,11 @@ async function showAspa(asn) {
             AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.
             <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>
             ${missingTable(asn, providers, seen)}` : ""}`}
+      <div class="aspa-customers"></div>
       <p class="muted small"><a href="${RADAR}${esc(asn)}" target="_blank" rel="noopener">Check paths through AS${esc(asn)} on Cloudflare Radar →</a></p>
     </div>`;
-    fillNames(out);
-    fillRegistry(out);
-    fillIx(out);
+    fillChips(out);
+    showCustomers(out.querySelector(".aspa-customers"), asn, asChip, fillChips);
   } catch (e) {
     out.innerHTML = `<p class="error">BGPKIT did not answer (${esc(e.message)}). Try again in a minute.</p>`;
   }
@@ -470,6 +479,7 @@ document.addEventListener("click", (e) => {
 });
 
 (async function init() {
+  wireWhois();
   const status = $("#aspa-status");
   const hashAsn = (location.hash.match(/asn=(\d+)/) || [])[1];
   if (hashAsn) { $("#asn").value = hashAsn; showAspa(hashAsn); }

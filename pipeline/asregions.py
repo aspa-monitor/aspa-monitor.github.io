@@ -16,7 +16,7 @@ the registry of every delegated ASN (NRO combined stats), for the registry tag a
 
     python -m pipeline.asregions download-ixrs --out work/peeringdb-route-servers.json
 Also data/asregions/ixrs.json = {"source", "built", "count", "rs": {"<asn>": "<PeeringDB name>"}}: ASNs that PeeringDB
-lists with network type "Route Server" (IX route servers), for the "IX RS" tag and the ASPA Look Up advice. The type
+lists with network type "Route Server" (IX route servers), for the "IX" tag and the ASPA Look Up advice. The type
 is set by each network itself, so a few transit networks carry it too: the page words its advice with that in mind.
 """
 import argparse
