@@ -7,13 +7,9 @@ const RDAP = "https://rdap.org/autnum/";
 const TIMEOUT_MS = 15000;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" ' +
-  'stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
-  '<circle cx="8" cy="4.9" r="0.95" fill="currentColor"/></svg>';
-
-/** The small (i) button that opens the WHOIS panel for asn. */
+/** The small "WHOIS" button that opens the WHOIS panel for asn. */
 export const whoisButton = (asn) => `<button type="button" class="whois-btn" data-whois="${esc(asn)}"
-  title="WHOIS record of AS${esc(asn)}" aria-label="WHOIS record of AS${esc(asn)}">${ICON}</button>`;
+  title="WHOIS record of AS${esc(asn)}" aria-label="WHOIS record of AS${esc(asn)}">WHOIS</button>`;
 
 // ---- RDAP parsing (pure) ----
 

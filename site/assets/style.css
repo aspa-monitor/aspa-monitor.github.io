@@ -564,10 +564,11 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 .miss-other summary { cursor: pointer; color: var(--muted); font-size: 0.9em; }
 .seen-badge.no { color: var(--muted); background: var(--chip); border: 1px solid var(--chip-line); }
 
-/* WHOIS: (i) button after an AS chip, and the pop-up panel (whois.js) */
+/* WHOIS: small "WHOIS" button after an AS chip, and the pop-up panel (whois.js) */
 .asn-w { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
-.whois-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none;
-  padding: 0; border: 1px solid var(--chip-line); border-radius: 50%; background: var(--card); color: var(--muted); cursor: pointer; }
+.whois-btn { display: inline-flex; align-items: center; justify-content: center; height: 22px; flex: none; padding: 0 7px;
+  border: 1px solid var(--chip-line); border-radius: 6px; background: var(--card); color: var(--muted); cursor: pointer;
+  font-family: var(--mono); font-size: 0.68rem; font-weight: 650; letter-spacing: 0.04em; line-height: 1; }
 .whois-btn:hover, .whois-btn:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
 .whois-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line);
   border-radius: var(--radius); background: var(--card); color: var(--fg); box-shadow: var(--shadow); }

@@ -25,7 +25,7 @@ const isTier1 = (asn) => TIER1.has(String(Number(asn)));
 const tier1Tag = (asn) => (isTier1(asn)
   ? '<span class="t1-tag" title="Tier 1 network (our fixed list: it buys no transit, so its ASPA should be AS0)">Tier 1</span>' : "");
 
-/** An AS chip followed by its WHOIS (i) button. */
+/** An AS chip followed by its WHOIS button. */
 const asChipWhois = (asn) => `<span class="asn-w">${asChip(asn)}${whoisButton(asn)}</span>`;
 const fillChips = (root) => { fillNames(root); fillRegistry(root); fillIx(root); };
 
