@@ -472,6 +472,8 @@ table.list.detail td:first-child { font-family: var(--mono); }
 .aspath { font-family: var(--mono); overflow-wrap: anywhere; }
 .aspath .hop { background: var(--warn-soft); color: var(--warn); font-weight: 700; border-radius: 4px; padding: 0 3px; }
 .detail-scroll { overflow-x: auto; width: 100%; }
+/* inside a pair's details row: scroll inside, never widen the pairs table (width 0 + min-width 100% = the cell's width) */
+tr.pair-detail .detail-scroll { width: 0; min-width: 100%; }
 table.list tr.pair-detail > td { font-family: var(--sans); }
 @media (max-width: 640px) {
   table.list.stack tr.pair-detail > td { display: block; }
@@ -487,9 +489,31 @@ table.list tr.pair-detail > td { font-family: var(--sans); }
 .pg-ratio { font-family: var(--sans); font-size: 0.8em; color: var(--muted); margin-left: 5px; }
 .pg-prefix[hidden] { display: none; }
 .pg-more { font: inherit; font-size: 0.85em; cursor: pointer; background: none; border: none; color: var(--accent); padding: 0 4px; }
-.pg-paths { display: grid; grid-template-columns: max-content max-content; column-gap: 0.6ch; row-gap: 2px; font-size: 0.9em; overflow-wrap: normal; white-space: nowrap; }
-.pg-head { text-align: right; }
-.pg-paths span[title] { cursor: default; }
+.pg-paths { display: grid; grid-template-columns: max-content max-content; row-gap: 6px; white-space: nowrap; }
+.pg-head, .pg-tail, .pboxes { display: flex; align-items: center; }
+.pg-head { justify-content: flex-end; }
+.pg-row { display: contents; } /* laptops: head and tail are the grid's two columns */
+.pboxes { flex-wrap: wrap; row-gap: 6px; }
+/* AS path boxes: AS number with the short name under it, arrows in between (left to right = towards the origin) */
+.pbox { display: inline-flex; flex-direction: column; align-items: center; padding: 2px 8px; border: 1px solid var(--chip-line);
+  border-radius: 7px; background: var(--card-2); line-height: 1.25; cursor: default; min-width: 9em; box-sizing: border-box; }
+.pbox-num { font-family: var(--mono); font-size: 0.85em; font-weight: 650; }
+.pbox-name { font-family: var(--sans); font-size: 0.72em; color: var(--muted); white-space: nowrap; }
+.pstep { display: inline-flex; align-items: center; white-space: nowrap; }
+.pbox-name:empty { display: none; }
+.pbox.hop { border-color: var(--warn); background: var(--warn-soft); }
+.pbox.hop .pbox-num { color: var(--warn); }
+.parr { color: var(--muted); padding: 0 3px; font-size: 0.95em; }
+.parr.bad { color: var(--err); font-weight: 700; cursor: default; }
+.parr.bad b { font-size: 0.75em; margin-left: 1px; }
+@media (max-width: 700px) { /* phones: AS numbers only, and each path wraps instead of lining up on the hop */
+  .pbox-name { display: none; }
+  .pg-paths { display: block; white-space: normal; }
+  .pg-row { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; margin-bottom: 8px; }
+  .pg-head, .pg-tail { display: contents; }
+  .pbox { padding: 1px 5px; min-width: 0; }
+  .parr { padding: 0 3px; }
+}
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 12px 0 4px; flex-wrap: wrap; }
 .pager-btn { font: inherit; font-size: 0.85em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--chip-line);
   background: var(--card); color: var(--accent); cursor: pointer; }

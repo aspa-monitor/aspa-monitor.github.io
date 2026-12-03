@@ -99,17 +99,6 @@ export function prefixGroups(d) {
 }
 
 /**
- * A path split at the hop where it breaks ASPA, for lining paths up on that hop:
- * {head: hops before the provider, tail: provider, customer and the rest}. No such hop: all in head.
- */
-export function splitAtHop(path, customer, provider) {
-  const hops = markHop(path, customer, provider);
-  const i = hops.findIndex((h) => h.hop);
-  return i < 0 ? { head: hops, tail: [] } : { head: hops.slice(0, i), tail: hops.slice(i) };
-}
-
-
-/**
  * An AS path ("peer ... origin", as aspa-validation verified it) split into hops, marking the customer -> provider
  * hop where the path breaks ASPA: the provider is the AS directly left of the customer.
  */

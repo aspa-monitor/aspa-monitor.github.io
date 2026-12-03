@@ -1,9 +1,9 @@
 // ASPA statistics page. Own data: the ASPA count (rpki-aspa-data, data/rpki/summary.json) and the invalid pairs
 // (aspa-validation). The free BGPKIT API (client and 30-minute cache in bgpkit.js) serves the ASPA Look Up and,
 // only when our pairs did not load, its top pairs.
-import { fillNames } from "./asnames.js";
+import { asName, clipName, fillNames, shortName } from "./asnames.js";
 import { api } from "./bgpkit.js";
-import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex, splitAtHop,
+import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex,
   registryIndex }
   from "./pairregions.js";
 import { notInAspa } from "./hygienedata.js";
@@ -81,10 +81,46 @@ async function loadFeedNames() {
 }
 const feedLabel = (f) => esc(feedNames?.[f] || f);
 
-function pathHtml(path, c, p) {
-  return `<span class="aspath">${markHop(path, c, p).map((h) =>
-    `<span class="${h.hop ? "hop" : ""}">${esc(h.asn)}</span>`).join(" ")}</span>`;
+// An AS path drawn as boxes (AS number, short name under it) joined by arrows, read left to right: the feed's peer
+// reaches the prefix through these ASes. The hop that breaks ASPA has its two boxes highlighted and a red ✗ arrow.
+const BOX_NAME = 20; // name characters in a path box (full name in the tooltip)
+const pbox = (h, feeds) => `<span class="pbox${h.hop ? " hop" : ""}" data-pasn="${esc(h.asn)}"${feeds ? ` data-feeds="${esc(feeds)}"` : ""}>
+  <span class="pbox-num">AS${esc(h.asn)}</span><span class="pbox-name"></span></span>`;
+
+/** {head, tail}: the path's boxes before the provider of the breaking hop, and from it on (tail is "" without one). */
+function pathParts(path, c, p, feeds = "") {
+  const hops = markHop(path, c, p);
+  const parts = hops.map((h, i) => {
+    if (!i) return pbox(h, feeds);
+    const bad = hops[i - 1].hop && h.hop;
+    const arrow = bad ? `<span class="parr bad" title="AS${esc(c)} passed the route to AS${esc(p)}, which its ASPA does not list">→<b>✗</b></span>`
+      : '<span class="parr" aria-hidden="true">→</span>';
+    return `<span class="pstep">${arrow}${pbox(h)}</span>`; // the arrow wraps with its box
+  });
+  const k = hops.findIndex((h) => h.hop);
+  return k < 0 ? { head: parts.join(""), tail: "" } : { head: parts.slice(0, k).join(""), tail: parts.slice(k).join("") };
 }
+
+function pathHtml(path, c, p, feeds) {
+  const { head, tail } = pathParts(path, c, p, feeds);
+  return `<span class="pboxes">${head}${tail}</span>`;
+}
+
+/** Names into the path boxes under root (short, clipped; full name and the feeds in the tooltip). */
+function fillPathNames(root) {
+  for (const b of root.querySelectorAll(".pbox:not([data-done])")) {
+    b.dataset.done = "1";
+    const asn = b.dataset.pasn;
+    const feeds = b.dataset.feeds ? `\nfeed: ${b.dataset.feeds}` : "";
+    b.title = `AS${asn}${feeds}`;
+    asName(Number(asn)).then(({ name }) => {
+      if (!name) return;
+      b.querySelector(".pbox-name").textContent = clipName(shortName(name), BOX_NAME);
+      b.title = `AS${asn} ${name}${feeds}`;
+    });
+  }
+}
+const READ_PATH = '<p class="muted small path-read">Read each path left to right: the feed\'s peer reaches the prefix through these networks, the origin last (the route itself was passed the other way, right to left).</p>';
 
 /** "‹ Previous · Page 2 of 5 · Next ›" for a list of `total` rows; buttons carry data-page and the given data. */
 function pager(pg, total, data) {
@@ -98,8 +134,8 @@ function detailTable(d, view, c, p, page) {
   const data = `data-c="${esc(c)}" data-p="${esc(p)}" data-view="${view}"`;
   if (view === "paths") {
     const pg = pageOf(d.paths, page);
-    return `<div class="detail-scroll"><table class="list detail"><thead><tr><th>AS path (collector peer first, origin last)</th><th class="num">Routes</th><th>Feeds</th></tr></thead>
-      <tbody>${pg.rows.map(([path, routes, feeds]) => `<tr><td data-label="AS path">${pathHtml(path, c, p)}</td><td class="num" data-label="Routes">${int(routes)}</td>
+    return `${READ_PATH}<div class="detail-scroll"><table class="list detail"><thead><tr><th>AS path (collector peer first, origin last)</th><th class="num">Routes</th><th>Feeds</th></tr></thead>
+      <tbody>${pg.rows.map(([path, routes, feeds]) => `<tr><td data-label="AS path">${pathHtml(path, c, p, feeds.map((f) => feedNames?.[f] || f).join(", "))}</td><td class="num" data-label="Routes">${int(routes)}</td>
         <td data-label="Feeds">${feeds.map(feedLabel).join(", ")}</td></tr>`).join("")}</tbody></table></div>${pager(pg, d.paths.length, data)}`;
   }
   // Prefixes behind the same AS paths share one block: the prefixes as links (with "invalid/seen" distinct paths,
@@ -108,7 +144,6 @@ function detailTable(d, view, c, p, page) {
   const groups = prefixGroups(d);
   const pg = pageOf(groups, page);
   const pathFeeds = new Map(d.paths.map(([path, , feeds]) => [path, feeds]));
-  const hops = (list) => list.map((h) => `<span class="${h.hop ? "hop" : ""}">${esc(h.asn)}</span>`).join(" ");
   const ratio = (x) => x.seenInvalid ? `<span class="pg-ratio" title="distinct AS paths for this prefix, all feeds: ASPA invalid / seen">${int(x.seenInvalid[1])}/${int(x.seenInvalid[0])}</span>` : "";
   const link = (x) => `<a class="pg-prefix" href="/lookup/?q=${encodeURIComponent(x.prefix)}&amp;source=${encodeURIComponent(x.feeds[0])}">${esc(x.prefix)}${ratio(x)}</a>`;
   const SHOW = 12; // prefixes shown before "+N more"
@@ -117,15 +152,15 @@ function detailTable(d, view, c, p, page) {
     const list = g.prefixes.map((x, i) => (i < SHOW ? link(x) : link(x).replace("<a ", "<a hidden "))).join("")
       + (more > 0 ? `<button type="button" class="pg-more">+${int(more)} more</button>` : "");
     const rows = g.paths.map((path) => {
-      const { head, tail } = splitAtHop(path, c, p);
       const feeds = (pathFeeds.get(path) || []).map((f) => feedNames?.[f] || f).join(", ");
-      return `<span class="pg-head" title="${esc(feeds)}">${hops(head)}</span><span class="pg-tail" title="${esc(feeds)}">${hops(tail)}</span>`;
+      const { head, tail } = pathParts(path, c, p, feeds);
+      return `<span class="pg-row"><span class="pg-head">${head}</span><span class="pg-tail">${tail}</span></span>`;
     }).join("");
     return `<div class="pgroup"><div class="pg-prefixes"><span class="muted small">${int(g.prefixes.length)} prefix${g.prefixes.length === 1 ? "" : "es"} ·
       ${int(g.paths.length)} path${g.paths.length === 1 ? "" : "s"} · ${int(g.feeds.length)} feed${g.feeds.length === 1 ? "" : "s"}</span>${list}</div>
-      <div class="detail-scroll"><div class="aspath pg-paths">${rows}</div></div></div>`;
+      <div class="detail-scroll"><div class="pg-paths">${rows}</div></div></div>`;
   };
-  return `${groups.length > 1 ? `<p class="muted small">${int(groups.length)} groups of prefixes; prefixes behind the same AS paths are grouped.</p>` : ""}
+  return `${READ_PATH}${groups.length > 1 ? `<p class="muted small">${int(groups.length)} groups of prefixes; prefixes behind the same AS paths are grouped.</p>` : ""}
     ${pg.rows.map(block).join("")}${pager(pg, groups.length, data)}`;
 }
 
@@ -166,6 +201,7 @@ async function showDetails(btn, page = 1) {
         ASPA; or AS${esc(p)} is only a peer of AS${esc(c)}, not its provider, and passed the route on to its own upstreams
         by mistake (a route leak); or the AS${esc(c)} → AS${esc(p)} link in the path is forged (a hijack).</span></p>
       ${detailTable(d, view, c, p, page)}`;
+    fillPathNames(cell);
   } catch (e) {
     cell.innerHTML = `<p class="error">Could not load the details (${esc(e.message)}). Try again in a minute.</p>`;
   }

@@ -75,8 +75,10 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   registry in that file). With our own data each row expands from its Prefixes number: prefixes behind the same
   set of AS paths share one block (`prefixGroups` in `site/assets/pairregions.js`; biggest first, 10 blocks a page): the
   prefixes as links to /lookup/ with their "invalid/seen" distinct paths when aspa-validation provides it (first 12, then
-  "+N more"), then those paths once, one per line, lined up on the customer -> provider hop, which is highlighted
-  (`splitAtHop`); a path's feed is its tooltip, since the path starts with the feed's peer AS; each expanded pair says who allocated the customer AS (APNIC directly, or an NIR under APNIC such as IRINN,
+  "+N more"), then those paths once, one per line. Each path is drawn as boxes (AS number, short name under it) joined by arrows,
+  read left to right: the feed's peer reaches the prefix through them, origin last. The customer -> provider hop is
+  highlighted with a red ✗ arrow, and on laptops the paths are lined up on it; on phones the boxes show AS numbers only
+  and each path wraps. A box's tooltip has the full name (and, on the first box, the feed); each expanded pair says who allocated the customer AS (APNIC directly, or an NIR under APNIC such as IRINN,
   from APNIC's extended delegated statistics). The list itself is 10 pairs a page, with short AS names (aspa-validation's invalid_pair_details.json.gz -> `data/validation/pairs/
   <customer % 100>.json`, used only when it matches the pairs file and aspa-validation reports no mismatch). If that file is missing, it falls back to BGPKIT's top 200 pairs for the day with regions
   from APNIC's delegated statistics (`pipeline/asregions.py` -> `data/asregions/apnic.json`, which also lists the NIR blocks).
