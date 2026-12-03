@@ -1,9 +1,10 @@
-"""This portal's own RPKI summary, from rpki-aspa-data's rolling "latest" release (its manifest only).
+"""This portal's own RPKI summary, from rpki-aspa-data's rolling "latest" release (manifest and meta.json).
 
 For the /aspa/ page's "ASes with an ASPA" tile and the banner's RPKI time:
     data/rpki/summary.json = {"schema_version": 1, "source": url, "generated_at": IST, "as_of": IST,
         "aspas": n (customer ASes with a valid ASPA now), "vrps": n, "validator": "rpki-client 9.9",
-        "trust_anchors": [...], "built": IST}
+        "trust_anchors": [...], "per_ta": {"apnic": n, ...} (ASes with a valid ASPA under each trust anchor,
+        from meta.json; {} without it), "built": IST}
 If the download fails or looks wrong, nothing is written and the page leaves the tile out.
 
     python -m pipeline.rpki download --work work/rpki
@@ -21,17 +22,30 @@ SUPPORTED_SCHEMA = {1}
 
 
 def download(work: Path) -> None:
-    """manifest.json of the latest rpki-aspa-data snapshot."""
+    """manifest.json and meta.json (per trust anchor counts) of the latest rpki-aspa-data snapshot."""
     manifest = json.loads(_get(RELEASE_BASE + "manifest.json", timeout=30))
     if manifest.get("schema_version") not in SUPPORTED_SCHEMA:
         raise RuntimeError(f"rpki-aspa-data schema_version {manifest.get('schema_version')!r} not supported")
     work.mkdir(parents=True, exist_ok=True)
     (work / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    try:  # optional: the page then shows the total only
+        meta = json.loads(_get(RELEASE_BASE + manifest.get("meta", "meta.json"), timeout=30))
+        (work / "meta.json").write_text(json.dumps(meta, indent=2))
+    except Exception as e:  # noqa: BLE001
+        print(f"warning: rpki-aspa-data meta.json not downloaded ({e}); no per-RIR counts")
     print(f"downloaded rpki-aspa-data manifest: {manifest['counts']['aspas']} ASPAs, as of {manifest.get('as_of')}")
 
 
-def summary_doc(m: dict) -> dict:
-    """rpki-aspa-data's manifest -> the page's summary."""
+def per_ta(meta: dict | None, as_of: str) -> dict:
+    """{ta: ASes with a valid ASPA} from meta.json, only when it is the same snapshot as the manifest."""
+    if not meta or meta.get("as_of") != as_of or not isinstance(meta.get("per_ta"), dict):
+        return {}
+    out = {ta: v.get("aspas") for ta, v in meta["per_ta"].items() if isinstance(v, dict)}
+    return out if all(isinstance(n, int) and n >= 0 for n in out.values()) else {}
+
+
+def summary_doc(m: dict, meta: dict | None = None) -> dict:
+    """rpki-aspa-data's manifest (and meta.json) -> the page's summary."""
     if m.get("schema_version") not in SUPPORTED_SCHEMA:
         raise ValueError(f"schema_version {m.get('schema_version')!r}")
     counts, v = m["counts"], m.get("validator") or {}
@@ -42,7 +56,7 @@ def summary_doc(m: dict) -> dict:
         "generated_at": m.get("generated_at"), "as_of": m["as_of"],
         "aspas": counts["aspas"], "vrps": counts.get("vrps"),
         "validator": " ".join(str(x) for x in (v.get("name"), v.get("version")) if x),
-        "trust_anchors": v.get("trust_anchors") or [], "built": now_ist(),
+        "trust_anchors": v.get("trust_anchors") or [], "per_ta": per_ta(meta, m["as_of"]), "built": now_ist(),
     }
 
 
@@ -53,7 +67,9 @@ def build(work: Path | None, out: Path) -> bool:
         print("warning: no rpki-aspa-data manifest; /aspa/ shows no ASPA count")
         return False
     try:
-        doc = summary_doc(json.loads(src.read_text()))
+        meta_src = work / "meta.json"
+        meta = json.loads(meta_src.read_text()) if meta_src.exists() else None
+        doc = summary_doc(json.loads(src.read_text()), meta)
     except (ValueError, KeyError, TypeError) as e:
         print(f"warning: rpki-aspa-data manifest unusable ({e}); /aspa/ shows no ASPA count")
         return False

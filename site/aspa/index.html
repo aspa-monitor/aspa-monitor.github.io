@@ -34,19 +34,9 @@
     <h1>ASPA statistics</h1>
     <p id="aspa-status" class="banner">Loading ASPA statistics…</p>
     <p class="muted small">ASPA lets an AS publish, in the RPKI, which ASes are its upstream providers, so routers can
-      spot paths that could not have happened (route leaks and some hijacks). The ASPA count and the invalid pairs
-      come from this portal's own RPKI validation and RIS / RouteViews feeds, refreshed hourly; the ASPA Look Up uses
-      the free <a href="https://bgpkit.com/api">BGPKIT API</a>.</p>
+      spot route leaks.</p>
 
     <div id="tiles" class="tiles" aria-live="polite"></div>
-
-    <section>
-      <h2>Top invalid customer - provider pairs</h2>
-      <p class="muted small">The customer AS's ASPA does not list the provider it sent the route to, and that hop
-        breaks ASPA for the path. This can be a route leak, or an ASPA that is missing a provider. Counted over every
-        path in this portal's own RIS and RouteViews feeds, refreshed hourly.</p>
-      <div id="pairs"></div>
-    </section>
 
     <section>
       <h2>ASPA Look Up</h2>
@@ -55,6 +45,14 @@
         <button type="submit">Show ASPA</button>
       </form>
       <div id="aspa-result" aria-live="polite"></div>
+    </section>
+
+    <section>
+      <h2>Top invalid customer - provider pairs</h2>
+      <p class="muted small">The customer AS's ASPA does not list the provider it sent the route to, and that hop
+        breaks ASPA for the path. This can be a route leak, or an ASPA that is missing a provider. Counted over every
+        path in this portal's own RIS and RouteViews feeds, refreshed hourly.</p>
+      <div id="pairs"></div>
     </section>
   </main>
   <footer>

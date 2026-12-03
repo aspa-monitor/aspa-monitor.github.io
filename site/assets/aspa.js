@@ -45,10 +45,16 @@ async function fillRegistry(root) {
   }
 }
 
-/** Tiles from this portal's own RPKI summary (rpki-aspa-data's latest rpki-client run). */
+const TA_NAMES = { afrinic: "AFRINIC", apnic: "APNIC", arin: "ARIN", lacnic: "LACNIC", ripe: "RIPE NCC" };
+
+/** Tiles from this portal's own RPKI summary (rpki-aspa-data's latest rpki-client run): the total, then one per RIR
+ *  trust anchor, most ASPAs first. */
 function renderTiles(rpki) {
+  const share = (n) => (rpki.aspas ? `${((n / rpki.aspas) * 100).toFixed(1)}% of ASPAs` : "");
   const tiles = [
-    [int(rpki.aspas), "ASes with an ASPA", `valid now · RPKI as of ${formatIST(new Date(rpki.as_of))}`],
+    [int(rpki.aspas), "ASes with an ASPA", "valid now, all RIRs"],
+    ...Object.entries(rpki.per_ta || {}).sort((a, b) => b[1] - a[1])
+      .map(([ta, n]) => [int(n), TA_NAMES[ta] || ta.toUpperCase(), share(n)]),
   ];
   $("#tiles").innerHTML = tiles.map(([v, l, s]) =>
     `<div class="tile"><div class="tile-value">${esc(v)}</div><div class="tile-label">${esc(l)}</div>` +
@@ -475,8 +481,8 @@ document.addEventListener("click", (e) => {
   renderPairs(); // this portal's own pairs, or BGPKIT's when ours did not load
   if (rpki?.as_of) {
     status.className = "banner";
-    status.innerHTML = `RPKI data as of <strong>${esc(formatIST(new Date(rpki.as_of)))}</strong>, from this portal's own
-      ${esc(rpki.validator || "RPKI validator")} run${rpki.trust_anchors?.length ? ` over ${rpki.trust_anchors.length} RIR trust anchors` : ""}.`;
+    status.innerHTML = `RPKI data as of <strong>${esc(formatIST(new Date(rpki.as_of)))}</strong>,
+      (using ${esc(rpki.validator || "an RPKI validator")}) run${rpki.trust_anchors?.length ? ` over ${rpki.trust_anchors.length} RIR trust anchors` : ""}.`;
   } else {
     status.className = "banner stale";
     status.textContent = "This portal's RPKI summary did not load, so the ASPA count is missing. Try reloading.";
