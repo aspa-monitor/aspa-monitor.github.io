@@ -1,6 +1,22 @@
 // ASPA hygiene page: pure helpers over data/validation/hygiene/ (built by pipeline/validation.py from
 // aspa-validation's hygiene.json.gz). No DOM; tests in tests/js/hygienedata.test.mjs.
 
+/** Hover text for the "CAIDA relationship" column header (on /hygiene/ and in /aspa/'s ASPA Look Up). */
+export const CAIDA_REL_NOTE = [
+  "CAIDA relationship: the business link between the two networks, as inferred by CAIDA (UC San Diego) from AS paths",
+  "seen by public route collectors (RIPE RIS, RouteViews); monthly AS Relationships data.",
+  "",
+  "provider: this upstream sells the AS transit, so it belongs in the AS's ASPA.",
+  "peer: the two swap their own customers' traffic, often without payment. Not a provider: no ASPA entry.",
+  "customer: this upstream buys transit from the AS. No ASPA entry.",
+  "not known: CAIDA has no label for this pair (a new link, or one public collectors don't see). Check it.",
+  "",
+  "The labels are inferred, not real contracts, and can be wrong or up to a month old.",
+].join("\n");
+
+/** A table header cell with that hover text. */
+export const CAIDA_REL_TH = `<th><span class="has-note" title="${CAIDA_REL_NOTE.replace(/"/g, "&quot;")}">CAIDA relationship</span></th>`;
+
 export const RIRS = [["apnic", "APNIC"], ["afrinic", "AFRINIC"], ["arin", "ARIN"], ["lacnic", "LACNIC"],
   ["ripencc", "RIPE NCC"], ["all", "All registries"]];
 

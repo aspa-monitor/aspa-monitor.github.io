@@ -6,7 +6,7 @@ import { api } from "./bgpkit.js";
 import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex,
   registryIndex }
   from "./pairregions.js";
-import { notInAspa } from "./hygienedata.js";
+import { CAIDA_REL_TH, notInAspa } from "./hygienedata.js";
 import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
@@ -373,7 +373,7 @@ function missingTable(asn, providers, seen) {
     <td data-label="In our feeds"><span class="small">by ${int(o.feeds)} of ${int(seen.feeds)} feeds · ${shareText(o.share)} of the routes
       AS${esc(asn)} sends upstream</span></td>
     <td data-label="Suggestion"><div class="seen-cell">${advice(o)}</div></td></tr>`;
-  const head = '<thead><tr><th>Upstream</th><th>CAIDA relationship</th><th>In our feeds</th><th>Suggestion</th></tr></thead>';
+  const head = `<thead><tr><th>Upstream</th>${CAIDA_REL_TH}<th>In our feeds</th><th>Suggestion</th></tr></thead>`;
   const main = [...add, ...ix, ...check];
   const parts = [add.length && `${int(add.length)} provider${add.length === 1 ? "" : "s"} to add`,
     ix.length && `${int(ix.length)} IX route server${ix.length === 1 ? "" : "s"}`,

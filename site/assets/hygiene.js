@@ -7,7 +7,7 @@ import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { showCustomers } from "./aspacustomers.js";
 import { whoisButton, wireWhois } from "./whois.js";
-import { GROUPS, GROUP_ORDER, RIRS, byCountry, groupCounts, inScope, missingLists, shardOf, summaryRows }
+import { CAIDA_REL_TH, GROUPS, GROUP_ORDER, RIRS, byCountry, groupCounts, inScope, missingLists, shardOf, summaryRows }
   from "./hygienedata.js";
 
 const BASE = "/data/validation/hygiene/";
@@ -169,12 +169,12 @@ async function showCard(asn) {
     <p><span class="h-group ${esc(g.tone)}">${esc(g.name)}</span>${a.evidence ? ` ${evTag(a.evidence)}` : ""}</p>
     <p class="muted small">${esc(g.text)}</p>
     <h4>Upstreams seen in our feeds</h4>
-    ${observed ? `<table class="list stack"><thead><tr><th>Upstream</th><th>CAIDA relationship</th><th>In ASPA</th><th class="num">Share of routes</th>
+    ${observed ? `<table class="list stack"><thead><tr><th>Upstream</th>${CAIDA_REL_TH}<th>In ASPA</th><th class="num">Share of routes</th>
       <th class="num">Feeds</th><th>Evidence</th><th></th></tr></thead><tbody>${observed}</tbody></table>`
       : '<p class="muted">None of our feeds saw a route from this AS through an upstream.</p>'}
     ${unclassified}
     <h4>Providers in the ASPA</h4>
-    <table class="list stack"><thead><tr><th>Provider</th><th>CAIDA relationship</th><th>In our feeds</th></tr></thead><tbody>${declared}</tbody></table>
+    <table class="list stack"><thead><tr><th>Provider</th>${CAIDA_REL_TH}<th>In our feeds</th></tr></thead><tbody>${declared}</tbody></table>
     ${age}
     <div class="h-customers"></div>
     <p class="small"><a href="/aspa/#asn=${esc(a.asn)}">ASPA page</a>${(a.missing || []).length ? ` · Radar: ${a.missing.map((m) =>
