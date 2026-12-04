@@ -30,6 +30,23 @@ const evTag = (e) => (e ? `<span class="ev ${esc(e)}" title="evidence: share of 
 const state = { doc: null, rows: [], rir: "apnic", cc: "" };
 try { state.rir = localStorage.getItem("hygieneRir") || "apnic"; } catch { /* storage blocked */ }
 
+// The page address keeps what is shown: #asn=9829, and #rir=apnic&cc=AU for a picked country, so a view can be
+// shared and the Back button undoes a country picked from the table.
+const hashGet = (k) => new URLSearchParams(location.hash.slice(1)).get(k);
+function hashSet(changes, push = false) {
+  const p = new URLSearchParams(location.hash.slice(1));
+  for (const [k, v] of Object.entries(changes)) { if (v) p.set(k, v); else p.delete(k); }
+  const h = p.toString();
+  history[push ? "pushState" : "replaceState"](null, "", h ? `#${h}` : location.pathname + location.search);
+}
+/** Registry and country from the address (when valid), into state. */
+function stateFromHash() {
+  const rir = hashGet("rir"), cc = hashGet("cc");
+  if (rir && RIRS.some(([k]) => k === rir)) state.rir = rir;
+  state.cc = cc && /^[A-Z]{2}$/i.test(cc) ? cc.toUpperCase() : "";
+}
+const countrySection = () => $("#hygiene-controls").parentElement.querySelector("h2") || $("#hygiene-controls");
+
 async function getJson(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -57,9 +74,14 @@ function renderControls() {
   $("#h-rir").addEventListener("change", (e) => {
     state.rir = e.target.value; state.cc = "";
     try { localStorage.setItem("hygieneRir", state.rir); } catch { /* storage blocked */ }
+    hashSet({ rir: "", cc: "" });
     renderAll();
   });
-  $("#h-cc").addEventListener("change", (e) => { state.cc = e.target.value; renderAll(); });
+  $("#h-cc").addEventListener("change", (e) => {
+    state.cc = e.target.value;
+    hashSet({ rir: state.cc ? state.rir : "", cc: state.cc });
+    renderAll();
+  });
 }
 
 function renderTiles(rows) {
@@ -82,7 +104,9 @@ function renderCountries(rows) {
   $("#hygiene-countries").innerHTML = !ccs.length ? '<p class="muted">No ASPAs here.</p>' :
     `<table class="list stack"><thead><tr><th>Country</th><th class="num">ASPAs</th><th class="num">Observed provider not in ASPA</th>
       <th class="num">Match</th><th class="num">Lists providers not seen</th><th class="num">AS0</th><th class="num">No upstream seen</th></tr></thead>
-      <tbody>${ccs.map((c) => `<tr><td data-label="Country"><a href="#" class="h-cc" data-cc="${esc(c.cc)}">${esc(country(c.cc))}</a></td>
+      <tbody>${ccs.map((c) => `<tr><td data-label="Country">${state.cc ? `<strong>${esc(country(c.cc))}</strong>
+          <a href="#" class="h-cc h-cc-all small" data-cc="" title="Back to every country">Show all countries</a>`
+        : `<a href="#cc=${esc(c.cc)}" class="h-cc" data-cc="${esc(c.cc)}" title="Show only ${esc(country(c.cc))}'s ASPAs">${esc(country(c.cc))}</a>`}</td>
         <td class="num" data-label="ASPAs">${int(c.total)}</td><td class="num" data-label="Provider not in ASPA">${int(c.under_declared + c.under_and_over)}</td>
         <td class="num" data-label="Match">${int(c.match)}</td><td class="num" data-label="Lists providers not seen">${int(c.over_declared_only)}</td>
         <td class="num" data-label="AS0">${int(c.as0)}</td><td class="num" data-label="No upstream seen">${int(c.not_visible)}</td></tr>`).join("")}</tbody></table>` +
@@ -199,7 +223,7 @@ $("#hygiene-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const asn = $("#h-asn").value.trim().replace(/^as/i, "") || DEFAULT_ASN;
   $("#h-asn").value = asn; // show what was looked up (the default too)
-  history.replaceState(null, "", `#asn=${asn}`);
+  hashSet({ asn });
   showCard(asn);
 });
 document.addEventListener("click", (e) => {
@@ -207,14 +231,23 @@ document.addEventListener("click", (e) => {
   if (a) {
     e.preventDefault();
     $("#h-asn").value = a.dataset.asn;
-    history.replaceState(null, "", `#asn=${a.dataset.asn}`);
+    hashSet({ asn: a.dataset.asn });
     showCard(a.dataset.asn);
     $("#hygiene-form").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   const c = e.target.closest(".h-cc");
-  if (c) { e.preventDefault(); state.cc = c.dataset.cc; renderAll(); }
+  if (c) {
+    // Filter to that country (as the Country list above does), and bring the list and the tiles into view.
+    e.preventDefault();
+    state.cc = c.dataset.cc;
+    hashSet({ rir: state.cc ? state.rir : "", cc: state.cc }, true);
+    renderAll();
+    countrySection().scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 });
+// Back / Forward after a country pick.
+window.addEventListener("popstate", () => { if (!state.doc) return; stateFromHash(); renderAll(); });
 
 // A link or a typed URL that changes only #asn= shows that AS without reloading the page.
 window.addEventListener("hashchange", () => {
@@ -237,6 +270,7 @@ window.addEventListener("hashchange", () => {
   renderStatus();
   $("#hygiene-citation").textContent = state.doc.inputs.caida_citation;
   if (!RIRS.some(([k]) => k === state.rir)) state.rir = "apnic";
+  stateFromHash();
   renderAll();
   if (hashAsn) { $("#h-asn").value = hashAsn; showCard(hashAsn); }
 })();

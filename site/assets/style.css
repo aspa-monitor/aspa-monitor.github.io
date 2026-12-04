@@ -605,3 +605,6 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 @media (min-width: 641px) and (max-width: 1099px) {
   table.pairs-table tr:not(.pair-detail) .asname { display: none; }
 }
+/* Headings scrolled to (e.g. after picking a country on /hygiene/) stay clear of the sticky page header. */
+main h2 { scroll-margin-top: 100px; }
+.h-cc-all { display: block; font-family: var(--sans); white-space: nowrap; }
