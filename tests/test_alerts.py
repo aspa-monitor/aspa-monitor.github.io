@@ -44,6 +44,8 @@ class TestAlerts(unittest.TestCase):
         self.assertEqual(all_.find(A + "updated").text, CLEARED["at"])
         ids = [e.find(A + "id").text for e in all_.iter(A + "entry")]
         self.assertEqual(ids[1], "tag:aspa-monitor.gauravkansal.in,2026:alert/7642-174-opened-202612031350")
+        self.assertIn("starts empty", all_.find(A + "subtitle").text)   # only the all-ASes feed says so
+        self.assertNotIn("starts empty", ET.fromstring(files["AS7642.xml"]).find(A + "subtitle").text)
 
     def test_open_findings_from_before_the_window_are_entries(self):
         files = alerts.feeds(DOC, {4492}, NAMES, {"4601": "x"})

@@ -20,8 +20,9 @@ const RIR_NAME = Object.fromEntries(RIRS);
 const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="asnum">AS${esc(asn)}</span><span class="asname"></span>${IX_TAG}</span>`;
 const evTag = (e) => (e ? `<span class="ev ${esc(e)}" title="evidence: share of our feeds that saw the hop">${esc(e)}</span>` : "");
 
-const state = { doc: null, rir: "all", kind: "all", asn: null, page: 0 };
-try { state.rir = localStorage.getItem("alertsRir") || "all"; } catch { /* storage blocked */ }
+// Same remembered registry as /hygiene/ (APNIC by default).
+const state = { doc: null, rir: "apnic", kind: "all", asn: null, page: 0 };
+try { state.rir = localStorage.getItem("hygieneRir") || "apnic"; } catch { /* storage blocked */ }
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -60,7 +61,7 @@ function renderControls() {
       `<option value="${k}"${k === state.kind ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
   $("#a-rir").addEventListener("change", (e) => {
     state.rir = e.target.value; state.page = 0;
-    try { localStorage.setItem("alertsRir", state.rir); } catch { /* storage blocked */ }
+    try { localStorage.setItem("hygieneRir", state.rir); } catch { /* storage blocked */ }
     renderTiles(); renderEvents();
   });
   $("#a-kind").addEventListener("change", (e) => { state.kind = e.target.value; state.page = 0; renderEvents(); });
@@ -104,7 +105,9 @@ async function renderFeedBox() {
   const out = $("#alerts-feed");
   const url = new URL(feedPath(state.asn), location.origin).href;
   if (state.asn == null) {
-    out.innerHTML = `<p>All ASes: <a href="${esc(url)}"><code>${esc(url)}</code></a></p>`;
+    out.innerHTML = `<p>All ASes: <a href="${esc(url)}"><code>${esc(url)}</code></a></p>` +
+      `<p class="muted small">This feed lists only changes: it starts empty and gets an entry each time an alert opens or ` +
+      `clears. An AS's own feed also lists what is open now.</p>`;
     return;
   }
   let exists = false;
@@ -189,7 +192,7 @@ async function main() {
     $("#alerts-status").textContent = "The alerts data is not available right now. Please try again later.";
     return;
   }
-  if (!RIR_NAME[state.rir]) state.rir = "all";
+  if (!RIR_NAME[state.rir]) state.rir = "apnic";
   renderStatus();
   renderControls();
   renderTiles();

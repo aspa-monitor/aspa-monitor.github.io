@@ -150,7 +150,9 @@ def feeds(doc: dict, asns: set[int], names: dict, ixrs: dict) -> dict[str, str]:
     fallback = doc.get("seeded_at") or doc["generated_at"]
     sub = ("Upstreams our route-collector feeds see that CAIDA labels providers but the AS's ASPA does not list "
            "(opened), and when that ends (cleared). Hourly, routing data from RIPE RIS and RouteViews.")
-    out = {"feed.xml": atom("/alerts/feed.xml", "ASPA Monitor: ASPA alerts (all ASes)", sub, events[:FEED_MAX],
+    sub_all = sub + (" This feed lists only changes: it starts empty and gets an entry each time an alert opens or "
+                     "clears. Each AS's own feed (/alerts/AS<number>.xml) also lists what is open now.")
+    out = {"feed.xml": atom("/alerts/feed.xml", "ASPA Monitor: ASPA alerts (all ASes)", sub_all, events[:FEED_MAX],
                             events[0]["at"] if events else fallback, names, ixrs)}
     by_as: dict[int, list] = {}
     for e in events + still_open:
