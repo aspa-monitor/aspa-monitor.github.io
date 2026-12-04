@@ -148,15 +148,24 @@ async function showCard(asn) {
   }
   const g = GROUPS[a.group] || { name: a.group, text: "", tone: "info" };
   const total = state.doc?.feeds_total;
-  const observed = (a.observed || []).map((o) => `<tr class="${o.declared ? "" : "h-not"}">
+  // Upstreams seen in our feeds that the ASPA does not list (the listed ones are in the providers table).
+  const seenAll = a.observed || [];
+  const notListed = seenAll.filter((o) => !o.declared);
+  const observed = notListed.map((o) => `<tr class="h-not">
     <td data-label="Upstream">${asChip(o.asn)}</td><td data-label="CAIDA">${esc(REL[o.rel] || o.rel)}</td>
-    <td data-label="In ASPA">${o.declared ? "yes" : "<strong>no</strong>"}</td>
     <td class="num" data-label="Share of routes">${pct(o.share)}</td>
     <td class="num" data-label="Feeds">${int(o.feeds)}${total ? ` of ${int(total)}` : ""}</td><td data-label="Evidence">${evTag(o.evidence)}</td>
-    <td data-label="Seen">${o.declared ? `since ${esc(dayIST(o.first_observed))}`
-      : `observed on ${esc(dayIST(o.first_observed))} via AS${esc(o.asn)}, not in ASPA`}</td></tr>`).join("");
-  const declared = (a.declared || []).map((d) => `<tr><td data-label="Provider">${d.asn === 0 ? "AS0 (no providers)" : asChip(d.asn)}</td>
-    <td data-label="CAIDA">${esc(REL[d.rel] || d.rel)}</td><td data-label="Seen">${d.asn === 0 ? "—" : d.seen ? "seen as an upstream" : "not seen (allowed)"}</td></tr>`).join("");
+    <td data-label="First seen">${esc(dayIST(o.first_observed))}</td></tr>`).join("");
+  // The ASPA's providers, with how much our feeds saw each one (from the same hour's observed list).
+  const seenBy = new Map(seenAll.map((o) => [o.asn, o]));
+  const declared = (a.declared || []).map((d) => {
+    const o = seenBy.get(d.asn);
+    return `<tr><td data-label="Provider">${d.asn === 0 ? "AS0 (no providers)" : asChip(d.asn)}</td>
+    <td data-label="CAIDA">${esc(REL[d.rel] || d.rel)}</td>
+    <td data-label="In our feeds">${d.asn === 0 ? "—" : !d.seen ? '<span class="muted">not seen (allowed; often a backup link)</span>'
+      : o ? `seen · ${pct(o.share)} of routes · ${int(o.feeds)}${total ? ` of ${int(total)}` : ""} feeds · since ${esc(dayIST(o.first_observed))}`
+      : "seen as an upstream"}</td></tr>`;
+  }).join("");
   const unclassified = (a.missing_unknown_rel || []).length
     ? `<p class="muted small">Not in the ASPA and not classified by CAIDA (shown as unclassified; it does not change the result):
       ${a.missing_unknown_rel.map((x) => `AS${esc(x)}`).join(", ")}.</p>` : "";
@@ -168,14 +177,15 @@ async function showCard(asn) {
       ${esc((a.tas || []).map((t) => RIR_NAME[t] || t).join(", ") || "—")} · ${int(a.origin_routes)} routes originated in our feeds</p>
     <p><span class="h-group ${esc(g.tone)}">${esc(g.name)}</span>${a.evidence ? ` ${evTag(a.evidence)}` : ""}</p>
     <p class="muted small">${esc(g.text)}</p>
-    <h4>Upstreams seen in our feeds</h4>
-    ${observed ? `<table class="list stack"><thead><tr><th>Upstream</th>${CAIDA_REL_TH}<th>In ASPA</th><th class="num">Share of routes</th>
-      <th class="num">Feeds</th><th>Evidence</th><th></th></tr></thead><tbody>${observed}</tbody></table>`
-      : '<p class="muted">None of our feeds saw a route from this AS through an upstream.</p>'}
-    ${unclassified}
     <h4>Providers in the ASPA</h4>
     <table class="list stack"><thead><tr><th>Provider</th>${CAIDA_REL_TH}<th>In our feeds</th></tr></thead><tbody>${declared}</tbody></table>
     ${age}
+    <h4>Upstreams seen in our feeds, not in the ASPA</h4>
+    ${observed ? `<table class="list stack"><thead><tr><th>Upstream</th>${CAIDA_REL_TH}<th class="num">Share of routes</th>
+      <th class="num">Feeds</th><th>Evidence</th><th>First seen</th></tr></thead><tbody>${observed}</tbody></table>`
+      : seenAll.length ? `<p class="small">Every upstream our feeds saw AS${esc(a.asn)} send routes to is in its ASPA.</p>`
+      : '<p class="muted">None of our feeds saw a route from this AS through an upstream.</p>'}
+    ${unclassified}
     <div class="h-customers"></div>
     <p class="small"><a href="/aspa/#asn=${esc(a.asn)}">ASPA page</a>${(a.missing || []).length ? ` · Radar: ${a.missing.map((m) =>
       `<a href="${RADAR}${esc(m)}-${esc(a.asn)}" target="_blank" rel="noopener">AS${esc(m)} → AS${esc(a.asn)}</a>`).join(", ")}` : ""}</p>
