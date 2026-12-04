@@ -45,6 +45,10 @@ function stateFromHash() {
   if (rir && RIRS.some(([k]) => k === rir)) state.rir = rir;
   state.cc = cc && /^[A-Z]{2}$/i.test(cc) ? cc.toUpperCase() : "";
 }
+// What "country" means on this page (tooltip on the Country picker and the table's Country column).
+const CC_NOTE = "The country the AS is registered to, from the registries' delegation data (NRO combined statistics). " +
+  "It is not where the AS's routes are seen: a network registered in one country can operate in others.";
+const ccLabel = (text) => `<span class="has-note" title="${esc(CC_NOTE)}">${esc(text)}</span>`;
 const countrySection = () => $("#hygiene-controls").parentElement.querySelector("h2") || $("#hygiene-controls");
 
 async function getJson(url) {
@@ -69,7 +73,7 @@ function renderControls() {
   $("#hygiene-controls").innerHTML =
     `<label class="pairs-pick"><span class="muted small">Registry</span><select id="h-rir">${RIRS.map(([k, t]) =>
       `<option value="${k}"${k === state.rir ? " selected" : ""}>${t}</option>`).join("")}</select></label>
-     <label class="pairs-pick"><span class="muted small">Country</span><select id="h-cc"><option value="">All countries</option>${ccs.map((c) =>
+     <label class="pairs-pick"><span class="muted small">${ccLabel("Country")}</span><select id="h-cc"><option value="">All countries</option>${ccs.map((c) =>
       `<option value="${esc(c.cc)}"${c.cc === state.cc ? " selected" : ""}>${esc(country(c.cc))} (${int(c.total)})</option>`).join("")}</select></label>`;
   $("#h-rir").addEventListener("change", (e) => {
     state.rir = e.target.value; state.cc = "";
@@ -102,7 +106,7 @@ function renderTiles(rows) {
 function renderCountries(rows) {
   const ccs = byCountry(rows).slice(0, state.cc ? 1 : 30);
   $("#hygiene-countries").innerHTML = !ccs.length ? '<p class="muted">No ASPAs here.</p>' :
-    `<table class="list stack"><thead><tr><th>Country</th><th class="num">ASPAs</th><th class="num">Observed provider not in ASPA</th>
+    `<table class="list stack"><thead><tr><th>${ccLabel("Country")}</th><th class="num">ASPAs</th><th class="num">Observed provider not in ASPA</th>
       <th class="num">Match</th><th class="num">Lists providers not seen</th><th class="num">AS0</th><th class="num">No upstream seen</th></tr></thead>
       <tbody>${ccs.map((c) => `<tr><td data-label="Country">${state.cc ? `<strong>${esc(country(c.cc))}</strong>
           <a href="#" class="h-cc h-cc-all small" data-cc="" title="Back to every country">Show all countries</a>`
@@ -125,7 +129,11 @@ function missingTable(items) {
 
 function renderMissing(rows) {
   const { confirmed, weak } = missingLists(rows, state.doc.missing || {});
-  $("#hygiene-missing").innerHTML = (confirmed.length ? missingTable(confirmed)
+  // The list follows the registry and country picked above: say so, so it isn't read as every AS.
+  const where = state.cc ? `<strong>${esc(country(state.cc))}</strong> (${esc(RIR_NAME[state.rir] || state.rir)})`
+    : `<strong>${esc(RIR_NAME[state.rir] || state.rir)}</strong>, all countries`;
+  $("#hygiene-missing").innerHTML = `<p class="small h-scope">Showing ${where}, as picked under By registry and country${state.cc
+    ? ` · <a href="#" class="h-cc" data-cc="" title="Back to every country">Show all countries</a>` : ""}.</p>` + (confirmed.length ? missingTable(confirmed)
     : '<p class="muted">None with strong or partial evidence here.</p>') +
     (weak.length ? `<details class="h-weak"><summary>Low evidence: ${int(weak.length)} more, each seen by only a few feeds</summary>
       <p class="muted small">These hops were seen by fewer than a quarter of our feeds. They may be backup or regional links that
