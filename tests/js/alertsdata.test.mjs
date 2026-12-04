@@ -1,0 +1,38 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { durationText, eventCounts, feedPath, filterEvents, hoursBetween, openCounts, parseAsn }
+  from "../../site/assets/alertsdata.js";
+
+const events = [
+  { type: "opened", customer: 7642, provider: 174, rir: "apnic", at: "2026-12-04T10:20:00+05:30" },
+  { type: "cleared", customer: 21034, provider: 3257, rir: "ripencc", at: "2026-12-04T09:20:00+05:30" },
+  { type: "opened", customer: 21034, provider: 7642, rir: "ripencc", at: "2026-12-04T08:20:00+05:30" },
+];
+
+test("parseAsn takes AS numbers with or without AS", () => {
+  assert.deepEqual(["AS7642", "as 7642", " 7642 ", "0", "AS", "12x", "", null, "4294967296"].map(parseAsn),
+    [7642, 7642, 7642, null, null, null, null, null, null]);
+});
+
+test("filterEvents by registry, kind and AS (either side), order kept", () => {
+  assert.deepEqual(filterEvents(events).map((e) => e.customer), [7642, 21034, 21034]);
+  assert.deepEqual(filterEvents(events, { rir: "ripencc" }).map((e) => e.type), ["cleared", "opened"]);
+  assert.deepEqual(filterEvents(events, { kind: "opened" }).map((e) => e.customer), [7642, 21034]);
+  assert.deepEqual(filterEvents(events, { asn: 7642 }).map((e) => e.provider), [174, 7642]);
+  assert.deepEqual(filterEvents(events, { rir: "arin" }), []);
+});
+
+test("counts", () => {
+  assert.deepEqual(eventCounts(events), { opened: 2, cleared: 1, customers: 2 });
+  const open = [{ customer: 1, rir: "apnic", fading: false }, { customer: 1, rir: "apnic", fading: true },
+    { customer: 2, rir: "arin", fading: false }];
+  assert.deepEqual(openCounts(open), { open: 3, customers: 2, fading: 1 });
+  assert.deepEqual(openCounts(open, "apnic"), { open: 2, customers: 1, fading: 1 });
+});
+
+test("durations and feed paths", () => {
+  assert.equal(hoursBetween("2026-12-03T13:50:00+05:30", "2026-12-03T20:45:00+05:30"), 6);
+  assert.deepEqual([0, 47, 48, 100].map(durationText), ["0 h", "47 h", "2 days", "4 days"]);
+  assert.equal(feedPath(null), "/alerts/feed.xml");
+  assert.equal(feedPath(7642), "/alerts/AS7642.xml");
+});

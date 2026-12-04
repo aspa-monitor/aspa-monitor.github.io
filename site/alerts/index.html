@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASPA alerts · ASPA Monitor</title>
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="ASPA alerts: when this portal's RIPE RIS and RouteViews feeds see an upstream that CAIDA labels a provider but the AS's ASPA does not list it, and when that clears. Atom feeds for every AS with an ASPA. Developed by Gaurav Kansal.">
+  <link rel="canonical" href="https://aspa-monitor.gauravkansal.in/alerts/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ASPA Monitor">
+  <meta property="og:title" content="ASPA alerts · ASPA Monitor">
+  <meta property="og:description" content="ASPA alerts: when this portal's RIPE RIS and RouteViews feeds see an upstream that CAIDA labels a provider but the AS's ASPA does not list it, and when that clears. Atom feeds for every AS with an ASPA. Developed by Gaurav Kansal.">
+  <meta property="og:url" content="https://aspa-monitor.gauravkansal.in/alerts/">
+  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://aspa-monitor.gauravkansal.in/assets/logo-512.png">
+  <meta property="og:image:alt" content="ASPA Monitor logo: a yellow road sign with an up arrow, NO DETOUR and ASPA">
+  <meta name="author" content="Gaurav Kansal">
+  <meta name="copyright" content="© 2026 Gaurav Kansal">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="alternate" type="application/atom+xml" title="ASPA alerts (all ASes)" href="/alerts/feed.xml">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=(!t||t==="auto")?(matchMedia("(prefers-color-scheme: dark)").matches?"midnight":"daylight"):t}catch(e){}</script>
+  <script>/* If page code fails to load (GitHub Pages can answer 503 just after a deploy), reload once; a second failure within a minute shows a note instead. */window.codeFailed=function(){try{var k="reloaded:"+location.pathname,t=+sessionStorage.getItem(k)||0;if(Date.now()-t>60000){sessionStorage.setItem(k,String(Date.now()));setTimeout(function(){location.reload()},1500);return}}catch(e){}var m=document.querySelector("main")||document.body,p=document.createElement("p");p.className="banner stale";p.textContent="Part of this page did not load (the server was busy). Please reload it in a minute.";m.prepend(p)}</script>
+  <script type="module" src="/assets/theme.js" onerror="codeFailed()"></script>
+  <script type="module" src="/assets/alerts.js" onerror="codeFailed()"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">ASPA Monitor</a>
+    <nav><a href="/lookup/">Prefix lookup</a><a href="/aspa/">ASPA</a><a href="/hygiene/">Hygiene</a><a href="/alerts/" aria-current="page">Alerts</a></nav>
+  </header>
+  <main>
+    <h1>ASPA alerts</h1>
+    <p id="alerts-status" class="banner">Loading…</p>
+    <p class="muted small">An alert opens when this portal's feeds see an upstream of an AS that CAIDA labels a provider,
+      and the AS's ASPA does not list it. Routes from that AS through that provider are then ASPA Invalid wherever ASPA
+      is enforced. It clears when the provider is added to the ASPA, or the link is no longer seen. This describes
+      routing data, not intent.</p>
+
+    <section>
+      <h2>Follow an AS</h2>
+      <form id="alerts-form" class="lookup aspa-lookup" autocomplete="off">
+        <label class="field"><span>AS number</span><input id="a-asn" name="asn" placeholder="148000 (empty: all ASes)"></label>
+        <button type="submit">Show</button>
+      </form>
+      <div id="alerts-feed" aria-live="polite"></div>
+      <p class="muted small">Every AS with an ASPA has an Atom feed at <code>/alerts/AS&lt;number&gt;.xml</code>. Add it to
+        a feed reader, or to a feed-to-email service (for example Blogtrottr or Feedrabbit) to get an email when an
+        alert opens or clears. This portal keeps no list of subscribers: nothing about you is stored here.</p>
+    </section>
+
+    <section>
+      <h2>Recent alerts</h2>
+      <div id="alerts-controls" class="h-controls"></div>
+      <div id="alerts-tiles" class="tiles" aria-live="polite"></div>
+      <div id="alerts-events"></div>
+      <p class="muted small">The findings open now (including ones that were already open when alerts started) are on the
+        <a href="/hygiene/">Hygiene</a> page, under "Observed providers not in the ASPA".</p>
+    </section>
+
+    <section class="h-method">
+      <h2>When an alert opens and clears</h2>
+      <p><strong>Opens</strong> when, in two hourly runs in a row: our feeds see a network receiving routes directly from
+        the AS, CAIDA labels that network a provider of the AS, the AS's ASPA does not list it (an ASPA of only AS0
+        counts too: it says "no providers at all"), and the hop has strong or partial evidence (seen by at least 1/4 of
+        our feeds). Weak hops, peers, customers and upstreams CAIDA cannot classify never open an alert.</p>
+      <p><strong>Clears</strong> when, in two hourly runs in a row, the provider is in the ASPA, the hop is no longer
+        seen at all, CAIDA no longer labels it a provider, or the ASPA is no longer published. A hop that drops to weak
+        evidence stays open. Each finding gives one alert when it opens and one when it clears.</p>
+      <p><strong>Noise control.</strong> When our list of feeds changes, the evidence of every hop shifts, so that run
+        opens nothing new. At most 50 alerts open (and 50 clear) in one run; the rest wait for the next. When alerts
+        started, the findings already open were loaded without alerts.</p>
+      <p><strong>Caveats.</strong> We only see paths that reach our collectors. CAIDA's relationship labels are inferred
+        and can be wrong. An IX route server (tagged IX) is not a transit provider, but if it shows up in AS paths its
+        clients should list it. Check before changing an ASPA.</p>
+      <p class="muted small">Computed by <a href="https://github.com/aspa-monitor/aspa-validation">aspa-validation</a>
+        from this project's RPKI data (rpki-aspa-data), RIPE RIS and RouteViews feeds, and The CAIDA AS Relationships
+        Dataset (<a href="https://www.caida.org/about/legal/aua/public_aua/">CAIDA Acceptable Use Agreement</a>).</p>
+    </section>
+  </main>
+
+  <footer>
+    <p class="credit">Designed, implemented and owned by <a href="https://www.gauravkansal.in/" rel="author">Gaurav Kansal</a>.</p>
+    <p class="disclaimer"><strong>Disclaimer:</strong> this is a best-effort project, provided as is and without
+      any warranty. Data can be delayed, incomplete or wrong. Check important findings against other sources
+      before acting on them.</p>
+    <p>Routing data: <a href="https://ris.ripe.net/">RIPE NCC RIS</a> and <a href="https://www.routeviews.org/">RouteViews</a>.
+      AS relationships: <a href="https://www.caida.org/catalog/datasets/as-relationships/">CAIDA</a>.
+      Times are IST (UTC+05:30).<!--built--></p>
+  </footer>
+</body>
+</html>

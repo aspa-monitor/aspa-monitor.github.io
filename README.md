@@ -91,6 +91,18 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   (seen or not). The CAIDA citation is printed as CAIDA's terms require. Data: `pipeline/validation.py` ->
   `data/validation/hygiene/summary.json` (lists and counts) and `asn/<asn % 100>.json` (one entry per AS); code
   `site/assets/hygiene.js`, `hygienedata.js`.
+- `/alerts/` — ASPA alerts: an alert **opens** when our feeds see an upstream of an AS that CAIDA labels a provider and
+  the AS's ASPA (an AS0-only one too) does not list it, with strong or partial evidence, in 2 hourly runs in a row; it
+  **clears** when, in 2 runs in a row, the provider is in the ASPA, the hop is no longer seen, CAIDA no longer calls it a
+  provider, or the ASPA is gone (weak evidence alone does not clear it). aspa-validation decides this
+  (`alerts.json`, see its README); this portal only publishes it (`pipeline/alerts.py`). The page lists the last 30 days
+  of alerts (registry choice, Opened / Cleared, 20 a page), tiles for open now / opened / cleared, and "Follow an AS"
+  (`#asn=7642`), which gives the AS's Atom feed link and its findings open now (`site/assets/alerts.js`,
+  `alertsdata.js`). **Atom feeds**: `/alerts/feed.xml` (every alert, newest 200) and `/alerts/AS<n>.xml` for every AS
+  with an ASPA (about 4,500 files, 4 MB), so anyone can subscribe before anything happens; a per-AS feed also lists that
+  AS's findings that were open before the 30-day window, dated when they opened. Entry titles use short AS names (clipped
+  at 28 characters as on the pages), the content has the registered names, evidence, IX route server and AS0 notes, and a
+  link to /hygiene/#asn=. Email: people use any feed-to-email service; the portal keeps no subscriber list.
 - Logo: the "No Detour" road sign of the GitHub organisation (a route leak is a detour; ASPA rules it out). `site/favicon.svg`
   is the small mark (diamond and up arrow; also the header mark), `site/assets/logo.svg` the full sign on the home page
   (letters drawn as strokes, no font), with PNG copies for phones (`site/apple-touch-icon.png`, 180 px) and link
@@ -139,6 +151,8 @@ manifest.json                 sources, upstream generated_at / as_of, build time
 ../validation/invalid_pairs.json  this portal's own invalid ASPA pairs (aspa-validation, side "origin"), compact rows + "fields"
 ../validation/hygiene/         summary.json (rows + missing providers) and asn/<asn % 100>.json (full aspa-validation entries)
 ../validation/pairs/<n>.json    per-pair AS paths and routes for /aspa/'s expandable rows (customer % 100)
+../validation/alerts.json       aspa-validation's alerts.json without its internal state ("pending"): open findings + 30 days of events
+/alerts/feed.xml, /alerts/AS<n>.xml  Atom feeds built from it (not under /data/)
 ```
 ASPAs (interim, until rpki-aspa-data publishes its own): `pipeline.aspa` downloads Cloudflare's public rpki-client output
 (`rpki.cloudflare.com/rpki.json`, all five RIRs), keeps only the ASPAs (about 4,400 customers, 130 kB) and drops expired
@@ -180,5 +194,6 @@ No dependencies beyond the Python 3.12+ standard library (and Node 22 for the JS
 - Custom domain `aspa-monitor.gauravkansal.in`: DNS `CNAME` record → `aspa-monitor.github.io`, domain set in
   Settings → Pages (with "Enforce HTTPS"). With Actions deployments GitHub ignores a `CNAME` file, so there is none.
 - The domain is hard-coded in: `site/*.html` (`canonical`, `og:url`, `og:image`, JSON-LD `url`), `site/robots.txt`,
-  `site/sitemap.xml`, `LIVE_MANIFEST_URL` / `LIVE_ASPA_URL` in `.github/workflows/pages.yml` and `USER_AGENT` in `pipeline/ris/fetch.py`.
+  `site/sitemap.xml`, `LIVE_MANIFEST_URL` / `LIVE_ASPA_URL` in `.github/workflows/pages.yml`, `USER_AGENT` in `pipeline/ris/fetch.py` and
+  `SITE` / `TAG` in `pipeline/alerts.py` (feed links and entry ids; changing `TAG` makes feed readers see every entry as new).
   Pages and data use root-relative links (`/lookup/`, `/data/...`), so nothing else changes with the domain.

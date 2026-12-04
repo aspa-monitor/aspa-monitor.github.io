@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from pipeline import asnames, aspa, asregions, rpki, validation
+from pipeline import alerts, asnames, aspa, asregions, rpki, validation
 from pipeline.ris import fetch, shard
 from pipeline.timefmt import IST, now_ist, parse_iso
 
@@ -84,6 +84,22 @@ def build_ris(work: Path, out: Path) -> dict:
     return manifest
 
 
+def build_alerts(args) -> bool:
+    """/alerts/ data and Atom feeds (after hygiene and IX tags: one feed per AS with an ASPA, IX notes)."""
+    names = asnames.parse(args.asnames.read_bytes().decode("utf-8", errors="replace")) \
+        if args.asnames and args.asnames.exists() else {}
+    data = args.out / "data"
+    try:
+        asns = {r[0] for r in json.loads((data / "validation" / "hygiene" / "summary.json").read_text())["asns"]}
+    except (OSError, ValueError, KeyError):
+        asns = set()
+    try:
+        ixrs = json.loads((data / "asregions" / "ixrs.json").read_text())["rs"]
+    except (OSError, ValueError, KeyError):
+        ixrs = {}
+    return alerts.build(args.validation, data / "validation", args.out, names, ixrs, asns)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ris-work", type=Path, required=True)
@@ -118,6 +134,7 @@ def main(argv=None) -> int:
     validation.build(args.validation, args.out / "data" / "validation")
     validation.build_details(args.validation, args.out / "data" / "validation")  # after build(): checks against it
     validation.build_hygiene(args.validation, args.out / "data" / "validation")
+    build_alerts(args)
 
     total_mb = dir_bytes(args.out) / 1e6
     print(f"site total: {total_mb:.1f} MB (budget {args.budget_mb} MB, Pages limit {PAGES_LIMIT_MB} MB)")

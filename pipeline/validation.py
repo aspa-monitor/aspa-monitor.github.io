@@ -39,16 +39,18 @@ FIELDS = ("customer", "provider", "invalid_paths", "routes", "feeds", "first_obs
 
 
 def download(work: Path) -> None:
-    """manifest.json, invalid_pairs.json.gz and hygiene.json.gz, size- and sha256-checked against the manifest."""
+    """manifest.json, invalid_pairs.json.gz, hygiene.json.gz, invalid_pair_details.json.gz and alerts.json,
+    size- and sha256-checked against the manifest."""
     manifest = json.loads(_get(RELEASE_BASE + "manifest.json", timeout=30))
     if manifest.get("schema_version") not in SUPPORTED_SCHEMA:
         raise RuntimeError(f"aspa-validation schema_version {manifest.get('schema_version')!r} not supported")
     work.mkdir(parents=True, exist_ok=True)
     (work / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    for key in ("invalid_pairs", "hygiene", "invalid_pair_details"):
+    for key in ("invalid_pairs", "hygiene", "invalid_pair_details", "alerts"):
         meta = manifest["files"].get(key)
-        if meta is None and key == "invalid_pair_details":
-            print("warning: aspa-validation has no invalid_pair_details; /aspa/ rows won't expand")
+        if meta is None and key in ("invalid_pair_details", "alerts"):
+            print(f"warning: aspa-validation has no {key}; " +
+                  ("/aspa/ rows won't expand" if key == "invalid_pair_details" else "/alerts/ will have no data"))
             continue
         data = _get(RELEASE_BASE + meta["asset"], timeout=120)
         if len(data) != meta["bytes"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:

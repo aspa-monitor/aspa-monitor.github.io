@@ -161,6 +161,7 @@ button:disabled { opacity: 0.6; cursor: default; transform: none; }
 @media (max-width: 640px) {
   .route dl { grid-template-columns: 1fr; gap: 4px; } .route dt { margin-top: 8px; }
   header.top { gap: 12px; padding: 10px 16px; flex-wrap: wrap; } .theme-pick span { display: none; }
+  nav { gap: 2px; flex-wrap: wrap; } nav a { padding: 6px 9px; white-space: nowrap; } /* four links fit one row at 375 px */
   main { padding: 8px 16px 40px; }
 }
 
@@ -450,6 +451,12 @@ table.list td .asn .asname { font-family: var(--sans); }
 .ev.strong { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); } /* confidence, not a verdict */
 .ev.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
 .ev.weak { color: var(--muted); border-color: var(--chip-line); }
+/* ASPA alerts page */
+.alert-kind { display: inline-block; font-size: 0.75em; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+  text-transform: uppercase; letter-spacing: 0.03em; vertical-align: 1px; margin-right: 4px; }
+.alert-kind.opened { color: var(--v-invalid); background: color-mix(in srgb, var(--v-invalid) 12%, transparent); }
+.alert-kind.cleared { color: var(--v-valid); background: color-mix(in srgb, var(--v-valid) 12%, transparent); }
+#alerts-feed code { word-break: break-all; }
 .h-group { display: inline-block; font-weight: 700; padding: 3px 12px; border-radius: 999px; background: var(--chip); }
 .h-group.warn { color: var(--warn); background: var(--warn-soft); }
 .h-group.ok { color: var(--v-valid); background: color-mix(in srgb, var(--v-valid) 12%, var(--card)); }
