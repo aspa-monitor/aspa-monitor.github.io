@@ -588,3 +588,16 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 .cust-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .cust-list .asn { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 0; padding: 4px 10px; }
 .cust-list .asn .reg-tag, .cust-list .asn .ix-tag, .cust-list .asn .t1-tag { align-self: center; }
+/* Top invalid pairs: one line per row (same row height throughout) above phone width. A long AS name is cut with
+   "…"; the full name is the chip's tooltip. The details row under a pair still wraps; phones keep the card layout. */
+@media (min-width: 641px) {
+  table.pairs-table tr:not(.pair-detail) > td { white-space: nowrap; }
+  table.pairs-table tr:not(.pair-detail) .asn { flex-wrap: nowrap; min-width: 0; }
+  table.pairs-table tr:not(.pair-detail) .asn-w { max-width: none; }
+  table.pairs-table tr:not(.pair-detail) .asname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 15ch;
+    overflow-wrap: normal; }
+}
+/* Narrower screens: no room for names on one line, so the AS number, registry tag and WHOIS only. */
+@media (min-width: 641px) and (max-width: 1099px) {
+  table.pairs-table tr:not(.pair-detail) .asname { display: none; }
+}
