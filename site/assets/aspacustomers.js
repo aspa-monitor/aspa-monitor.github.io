@@ -3,6 +3,7 @@
 // Only customers that publish an ASPA appear; most customers of any network publish none. Used by ASPA Look Up
 // (/aspa/) and the hygiene card (/hygiene/).
 import { formatIST } from "./timefmt.js";
+import { whoisChip } from "./whois.js";
 
 export const PAGE = 24;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -44,7 +45,8 @@ export function customersHtml(asn, data, chip, page = 1, h = "h3") {
   return `${head}
     <p class="small"><strong>${int(data.list.length)} AS${data.list.length === 1 ? "" : "es"}</strong> list AS${esc(asn)} as a
       provider in their ASPA.</p>
-    <div class="cust-list">${pg.rows.map(([c]) => chip(c)).join("")}</div>
+    <div class="cust-list">${pg.rows.map(([c]) => whoisChip(c, chip(c))).join("")}</div>
+    <p class="muted small">Click an AS for its WHOIS record.</p>
     ${pg.pages > 1 ? `<nav class="pager" aria-label="Customer pages">${btn(pg.page - 1, "‹ Previous", pg.page <= 1)}
       <span class="muted small">Page ${int(pg.page)} of ${int(pg.pages)}</span>${btn(pg.page + 1, "Next ›", pg.page >= pg.pages)}</nav>` : ""}
     <p class="muted small">Only customers that publish an ASPA are listed; most networks publish none, so this is not the

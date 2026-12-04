@@ -11,6 +11,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 export const whoisButton = (asn) => `<button type="button" class="whois-btn" data-whois="${esc(asn)}"
   title="WHOIS record of AS${esc(asn)}" aria-label="WHOIS record of AS${esc(asn)}">WHOIS</button>`;
 
+/** An AS chip that opens the WHOIS panel when clicked (no separate button); hover still shows the chip's tooltip. */
+export const whoisChip = (asn, chipHtml) => `<button type="button" class="whois-chip" data-whois="${esc(asn)}"
+  aria-label="WHOIS record of AS${esc(asn)}">${chipHtml}</button>`;
+
 // ---- RDAP parsing (pure) ----
 
 const vcard = (e) => {
@@ -154,12 +158,12 @@ export async function openWhois(asn) {
 }
 
 let wired = false;
-/** One click handler for every .whois-btn on the page. */
+/** One click handler for every .whois-btn on the page, and every AS chip made clickable with whoisChip. */
 export function wireWhois() {
   if (wired) return;
   wired = true;
   document.addEventListener("click", (e) => {
-    const b = e.target.closest(".whois-btn[data-whois]");
+    const b = e.target.closest(".whois-btn[data-whois], .whois-chip[data-whois]");
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();

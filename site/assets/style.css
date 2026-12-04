@@ -588,6 +588,10 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 .cust-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .cust-list .asn { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; row-gap: 0; padding: 4px 10px; }
 .cust-list .asn .reg-tag, .cust-list .asn .ix-tag, .cust-list .asn .t1-tag { align-self: center; }
+/* An AS chip that opens WHOIS on click (ASPA customers). */
+.whois-chip { all: unset; display: inline-flex; cursor: pointer; border-radius: 10px; }
+.whois-chip:hover .asn { border-color: var(--accent); }
+.whois-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Top invalid pairs: one line per row (same row height throughout) above phone width. A long AS name is cut with
    "…"; the full name is the chip's tooltip. The details row under a pair still wraps; phones keep the card layout. */
 @media (min-width: 641px) {
