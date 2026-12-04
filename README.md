@@ -102,7 +102,14 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   with an ASPA (about 4,500 files, 4 MB), so anyone can subscribe before anything happens; a per-AS feed also lists that
   AS's findings that were open before the 30-day window, dated when they opened. Entry titles use short AS names (clipped
   at 28 characters as on the pages), the content has the registered names, evidence, IX route server and AS0 notes, and a
-  link to /hygiene/#asn=. Email: people use any feed-to-email service; the portal keeps no subscriber list.
+  link to /hygiene/#asn=.
+  **Email alerts:** "Get alerts by email" on /alerts/ (email, up to 20 ASes, daily digest after 09:00 IST or each alert,
+  Cloudflare Turnstile) talks to the alerts Worker in the private repo aspa-monitor/alerts, which keeps the subscribers.
+  The confirm link opens `/alerts/confirm/#t=…` and every email links to `/alerts/manage/#t=…`; both pages change
+  nothing until a button is pressed, so mail scanners that open links can't act (`site/assets/alertsapi.js`,
+  `alertsconfirm.js`, `alertsmanage.js`; both pages are `noindex`, `no-referrer`). The Worker's address and the
+  Turnstile site key come from the repository variables `ALERTS_API_URL` and `TURNSTILE_SITEKEY` (pages.yml →
+  `build_site.write_alerts_config` → `data/alerts/config.json`, `{"api": null}` when unset); without them the form says sign-up is not open yet.
 - Logo: the "No Detour" road sign of the GitHub organisation (a route leak is a detour; ASPA rules it out). `site/favicon.svg`
   is the small mark (diamond and up arrow; also the header mark), `site/assets/logo.svg` the full sign on the home page
   (letters drawn as strokes, no font), with PNG copies for phones (`site/apple-touch-icon.png`, 180 px) and link

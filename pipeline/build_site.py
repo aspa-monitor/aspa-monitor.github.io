@@ -84,6 +84,26 @@ def build_ris(work: Path, out: Path) -> dict:
     return manifest
 
 
+def write_alerts_config(api: str, sitekey: str, out: Path) -> bool:
+    """data/alerts/config.json for the email sign-up: the alerts Worker's URL and the Turnstile site key. They come from
+    repository variables (ALERTS_API_URL, TURNSTILE_SITEKEY), not from this repo. Without a usable https URL the file
+    says {"api": null} and the pages don't offer email sign-up. Returns whether sign-up is on."""
+    api = (api or "").strip().rstrip("/")
+    sitekey = (sitekey or "").strip()
+    on = bool(re.fullmatch(r"https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?", api))
+    if api and not on:
+        print("warning: ALERTS_API_URL is not an https URL; email sign-up is off")
+    if on and sitekey and not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", sitekey):
+        print("warning: TURNSTILE_SITEKEY looks wrong; email sign-up is off")
+        on = False
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "config.json").write_text(json.dumps({"api": api, "turnstile_sitekey": sitekey} if on else {"api": None}))
+    if not on:
+        return False
+    print("email alerts sign-up: on" + ("" if sitekey else " (no Turnstile site key)"))
+    return True
+
+
 def build_alerts(args) -> bool:
     """/alerts/ data and Atom feeds (after hygiene and IX tags: one feed per AS with an ASPA, IX notes)."""
     names = asnames.parse(args.asnames.read_bytes().decode("utf-8", errors="replace")) \
@@ -113,6 +133,9 @@ def main(argv=None) -> int:
     ap.add_argument("--aspa", type=Path, help="ASPAs from `pipeline.aspa download` (optional: falls back to the live file)")
     ap.add_argument("--live-aspa-url", default=os.environ.get("LIVE_ASPA_URL", ""),
                     help="live site's data/aspa/aspas.json, reused when the fresh ASPA download is unusable")
+    ap.add_argument("--alerts-api", default=os.environ.get("ALERTS_API_URL", ""),
+                    help="the alerts Worker's https URL (repository variable); empty: no email sign-up")
+    ap.add_argument("--turnstile-sitekey", default=os.environ.get("TURNSTILE_SITEKEY", ""))
     ap.add_argument("--budget-mb", type=int, default=DEFAULT_BUDGET_MB)
     args = ap.parse_args(argv)
 
@@ -135,6 +158,7 @@ def main(argv=None) -> int:
     validation.build_details(args.validation, args.out / "data" / "validation")  # after build(): checks against it
     validation.build_hygiene(args.validation, args.out / "data" / "validation")
     build_alerts(args)
+    write_alerts_config(args.alerts_api, args.turnstile_sitekey, args.out / "data" / "alerts")
 
     total_mb = dir_bytes(args.out) / 1e6
     print(f"site total: {total_mb:.1f} MB (budget {args.budget_mb} MB, Pages limit {PAGES_LIMIT_MB} MB)")

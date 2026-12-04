@@ -22,6 +22,8 @@ concurrency:
 env:
   LIVE_MANIFEST_URL: https://aspa-monitor.gauravkansal.in/data/ris/manifest.json
   LIVE_ASPA_URL: https://aspa-monitor.gauravkansal.in/data/aspa/aspas.json
+  ALERTS_API_URL: ${{ vars.ALERTS_API_URL }}          # the alerts Worker (repo variable; empty: no email sign-up)
+  TURNSTILE_SITEKEY: ${{ vars.TURNSTILE_SITEKEY }}
 
 jobs:
   build:

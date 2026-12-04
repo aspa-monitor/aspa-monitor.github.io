@@ -36,3 +36,11 @@ test("durations and feed paths", () => {
   assert.equal(feedPath(null), "/alerts/feed.xml");
   assert.equal(feedPath(7642), "/alerts/AS7642.xml");
 });
+
+test("AS lists for the email form", async () => {
+  const { parseAsnList, asnListText } = await import("../../site/assets/alertsdata.js");
+  assert.deepEqual(parseAsnList("9885, AS148000 as 7642;9885"), { asns: [7642, 9885, 148000], bad: [] });
+  assert.deepEqual(parseAsnList("AS0 foo 12"), { asns: [12], bad: ["AS0", "foo"] });
+  assert.deepEqual(parseAsnList(""), { asns: [], bad: [] });
+  assert.equal(asnListText([9885, 148000]), "AS9885, AS148000");
+});

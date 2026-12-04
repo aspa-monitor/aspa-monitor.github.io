@@ -52,3 +52,14 @@ export function durationText(h) {
 }
 
 export const feedPath = (asn) => (asn == null ? "/alerts/feed.xml" : `/alerts/AS${asn}.xml`);
+
+/** "9885, AS148000 as 7642" -> {asns: [7642, 9885, 148000], bad: []}; words that are not AS numbers go to bad. */
+export function parseAsnList(text) {
+  const words = String(text ?? "").replace(/\bas\s+(?=\d)/gi, "AS").split(/[\s,;]+/).filter(Boolean);
+  const asns = new Set(), bad = [];
+  for (const w of words) { const n = parseAsn(w); if (n == null) bad.push(w); else asns.add(n); }
+  return { asns: [...asns].sort((a, b) => a - b), bad };
+}
+
+/** Text for an AS list box: "AS9885, AS148000". */
+export const asnListText = (asns) => asns.map((a) => `AS${a}`).join(", ");

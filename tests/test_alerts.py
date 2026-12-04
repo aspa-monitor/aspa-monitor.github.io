@@ -85,5 +85,18 @@ class TestAlerts(unittest.TestCase):
             self.assertFalse((d / "data").exists())
 
 
+class TestAlertsConfig(unittest.TestCase):
+    def test_on_only_for_an_https_url(self):
+        from pipeline.build_site import write_alerts_config
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for api, key in (("", ""), ("http://x.example", ""), ("https://x.example", "bad key!")):
+                self.assertFalse(write_alerts_config(api, key, d / "a"))
+                self.assertEqual(json.loads((d / "a" / "config.json").read_text()), {"api": None})
+            self.assertTrue(write_alerts_config("https://w.example.workers.dev/", "0x4AAAAAAA_b-c", d / "a"))
+            self.assertEqual(json.loads((d / "a" / "config.json").read_text()),
+                             {"api": "https://w.example.workers.dev", "turnstile_sitekey": "0x4AAAAAAA_b-c"})
+
+
 if __name__ == "__main__":
     unittest.main()

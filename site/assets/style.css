@@ -457,6 +457,23 @@ table.list td .asn .asname { font-family: var(--sans); }
 .alert-kind.opened { color: var(--v-invalid); background: color-mix(in srgb, var(--v-invalid) 12%, transparent); }
 .alert-kind.cleared { color: var(--v-valid); background: color-mix(in srgb, var(--v-valid) 12%, transparent); }
 #alerts-feed code { word-break: break-all; }
+form.sub-form { flex-direction: column; align-items: stretch; }
+.sub-form .field.grow { flex: 0 0 auto; max-width: 460px; }
+.sub-mode { border: 0; padding: 0; margin: 0; }
+.sub-mode legend { padding: 0; margin-bottom: 6px; }
+.sub-mode label { display: flex; gap: 8px; align-items: center; text-transform: none; letter-spacing: normal; font-weight: 500;
+  font-size: 15px; color: var(--fg); margin: 4px 0; }
+.sub-mode input { width: auto; }
+.sub-form button { align-self: flex-start; }
+.sub-msg:empty { display: none; }
+.sub-msg { margin: 0; }
+.sub-msg.ok { color: var(--v-valid); font-weight: 600; }
+.sub-msg.err { color: var(--v-invalid); font-weight: 600; }
+.privacy summary { cursor: pointer; font-weight: 600; }
+.sub-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin: 18px 0; }
+.sub-card .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+button.danger, button.plain { background: var(--card-2); color: var(--v-invalid); border: 1px solid color-mix(in srgb, var(--v-invalid) 40%, transparent); box-shadow: none; }
+button.plain { color: var(--fg); border-color: var(--line); }
 .h-group { display: inline-block; font-weight: 700; padding: 3px 12px; border-radius: 999px; background: var(--chip); }
 .h-group.warn { color: var(--warn); background: var(--warn-soft); }
 .h-group.ok { color: var(--v-valid); background: color-mix(in srgb, var(--v-valid) 12%, var(--card)); }

@@ -4,8 +4,9 @@ import { fillNames } from "./asnames.js";
 import { IX_TAG, fillIx } from "./ixrs.js";
 import { formatIST } from "./timefmt.js";
 import { RIRS } from "./hygienedata.js";
-import { KINDS, REASONS, durationText, eventCounts, feedPath, filterEvents, hoursBetween, openCounts, parseAsn }
-  from "./alertsdata.js";
+import { KINDS, REASONS, asnListText, durationText, eventCounts, feedPath, filterEvents, hoursBetween, openCounts, parseAsn,
+  parseAsnList } from "./alertsdata.js";
+import { alertsConfig, call, turnstile } from "./alertsapi.js";
 
 const DATA = "/data/validation/alerts.json";
 const LATE_HOURS = 3;
@@ -126,6 +127,32 @@ async function renderFeedBox() {
   fillIx(out);
 }
 
+// --- email sign-up (the alerts Worker; only when /data/alerts/config.json says where it is)
+async function setupEmail() {
+  const cfg = await alertsConfig();
+  const form = $("#email-form");
+  if (!cfg) { $("#email-off").hidden = false; return; }
+  form.hidden = false;
+  if (state.asn != null && !$("#e-asns").value) $("#e-asns").value = `AS${state.asn}`;
+  const widget = cfg.turnstile_sitekey ? await turnstile($("#e-turnstile"), cfg.turnstile_sitekey) : null;
+  const msg = (text, kind) => { const m = $("#e-msg"); m.textContent = text; m.className = `sub-msg ${kind}`; };
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { asns, bad } = parseAsnList($("#e-asns").value);
+    if (bad.length) return msg(`Not an AS number: ${bad.join(", ")}`, "err");
+    if (!asns.length || asns.length > 20) return msg("Give 1 to 20 AS numbers.", "err");
+    if (cfg.turnstile_sitekey && !widget?.token()) return msg("Please wait for the bot check to finish, then press Subscribe again.", "err");
+    $("#e-submit").disabled = true;
+    msg("Sending…", "");
+    const r = await call("/api/subscribe", { email: $("#e-email").value.trim(), asns,
+      mode: form.querySelector('input[name="mode"]:checked').value, turnstile: widget?.token() || "" });
+    $("#e-submit").disabled = false;
+    widget?.reset();
+    if (r.ok) { msg(r.message || "Check your inbox for the confirmation link.", "ok"); $("#e-asns").value = asnListText(asns); }
+    else msg(r.error, "err");
+  });
+}
+
 function applyAsn(asn) {
   state.asn = asn; state.page = 0;
   const p = new URLSearchParams(location.hash.slice(1));
@@ -154,6 +181,7 @@ async function main() {
     applyAsn(asn);
   });
   renderFeedBox();
+  setupEmail();
   try {
     state.doc = await getJson(DATA);
   } catch {

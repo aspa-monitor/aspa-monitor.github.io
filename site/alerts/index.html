@@ -46,9 +46,36 @@
         <button type="submit">Show</button>
       </form>
       <div id="alerts-feed" aria-live="polite"></div>
-      <p class="muted small">Every AS with an ASPA has an Atom feed at <code>/alerts/AS&lt;number&gt;.xml</code>. Add it to
-        a feed reader, or to a feed-to-email service (for example Blogtrottr or Feedrabbit) to get an email when an
-        alert opens or clears. This portal keeps no list of subscribers: nothing about you is stored here.</p>
+      <p class="muted small">Every AS with an ASPA has an Atom feed at <code>/alerts/AS&lt;number&gt;.xml</code>, for a
+        feed reader or a feed-to-email service. The feeds keep no list of who reads them.</p>
+    </section>
+
+    <section id="email-section">
+      <h2>Get alerts by email</h2>
+      <div id="email-box">
+        <form id="email-form" class="lookup sub-form" autocomplete="on" hidden>
+          <label class="field grow"><span>Email address</span><input id="e-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="noc@example.net"></label>
+          <label class="field grow"><span>AS numbers (up to 20)</span><input id="e-asns" name="asns" required placeholder="9885, 148000"></label>
+          <fieldset class="field sub-mode"><legend>Send</legend>
+            <label><input type="radio" name="mode" value="daily" checked> A daily digest after 09:00 IST, on days with a change</label>
+            <label><input type="radio" name="mode" value="immediate"> Each alert as it happens (checked hourly)</label>
+          </fieldset>
+          <div id="e-turnstile" class="sub-turnstile"></div>
+          <button type="submit" id="e-submit">Subscribe</button>
+          <p id="e-msg" class="sub-msg" aria-live="polite"></p>
+        </form>
+        <p id="email-off" class="muted" hidden>Email sign-up is not open yet. Until then, the Atom feed above works with any
+          feed-to-email service.</p>
+      </div>
+      <details class="h-method privacy">
+        <summary>Privacy: what we keep and how to stop</summary>
+        <p>We keep only your email address, the AS numbers you chose, how often you want email, and when you confirmed.
+          Nothing is kept until you press Confirm on the page the confirmation email links to; an unconfirmed request is
+          deleted after 48 hours. Every email has a link to change your ASes or unsubscribe; unsubscribing deletes your
+          address and ASes at once. Emails have no tracking pixels or tracked links. Your address is used only for these
+          alerts and is never shared, except with the service that delivers the email (Resend). The sign-up form uses
+          Cloudflare Turnstile to keep bots out. The data is stored in Cloudflare (D1).</p>
+      </details>
     </section>
 
     <section>

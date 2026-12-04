@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Confirm ASPA alerts · ASPA Monitor</title>
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="Confirm your ASPA Monitor email alerts.">
+  <link rel="canonical" href="https://aspa-monitor.gauravkansal.in/alerts/confirm/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ASPA Monitor">
+  <meta property="og:title" content="Confirm ASPA alerts · ASPA Monitor">
+  <meta property="og:description" content="Confirm your ASPA Monitor email alerts.">
+  <meta property="og:url" content="https://aspa-monitor.gauravkansal.in/alerts/confirm/">
+  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://aspa-monitor.gauravkansal.in/assets/logo-512.png">
+  <meta property="og:image:alt" content="ASPA Monitor logo: a yellow road sign with an up arrow, NO DETOUR and ASPA">
+  <meta name="author" content="Gaurav Kansal">
+  <meta name="copyright" content="© 2026 Gaurav Kansal">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=(!t||t==="auto")?(matchMedia("(prefers-color-scheme: dark)").matches?"midnight":"daylight"):t}catch(e){}</script>
+  <script>/* If page code fails to load (GitHub Pages can answer 503 just after a deploy), reload once; a second failure within a minute shows a note instead. */window.codeFailed=function(){try{var k="reloaded:"+location.pathname,t=+sessionStorage.getItem(k)||0;if(Date.now()-t>60000){sessionStorage.setItem(k,String(Date.now()));setTimeout(function(){location.reload()},1500);return}}catch(e){}var m=document.querySelector("main")||document.body,p=document.createElement("p");p.className="banner stale";p.textContent="Part of this page did not load (the server was busy). Please reload it in a minute.";m.prepend(p)}</script>
+  <script type="module" src="/assets/theme.js" onerror="codeFailed()"></script>
+  <script type="module" src="/assets/alertsconfirm.js" onerror="codeFailed()"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">ASPA Monitor</a>
+    <nav><a href="/lookup/">Prefix lookup</a><a href="/aspa/">ASPA</a><a href="/hygiene/">Hygiene</a><a href="/alerts/" aria-current="page">Alerts</a></nav>
+  </header>
+  <main>
+    <h1>Confirm your ASPA alerts</h1>
+    <div class="sub-card" id="c-box">
+      <p id="c-text">Press Confirm to start the email alerts you asked for. Nothing is stored until you do.</p>
+      <div class="actions"><button type="button" id="c-go">Confirm</button></div>
+      <p id="c-msg" class="sub-msg" aria-live="polite"></p>
+    </div>
+    <p class="muted small">This page changes nothing until you press the button, so a mail scanner that opens the link
+      can't confirm for you. <a href="/alerts/">About ASPA alerts</a>.</p>
+  </main>
+
+  <footer>
+    <p class="credit">Designed, implemented and owned by <a href="https://www.gauravkansal.in/" rel="author">Gaurav Kansal</a>.</p>
+    <p class="disclaimer"><strong>Disclaimer:</strong> this is a best-effort project, provided as is and without
+      any warranty. Data can be delayed, incomplete or wrong. Check important findings against other sources
+      before acting on them.</p>
+    <p>Routing data: <a href="https://ris.ripe.net/">RIPE NCC RIS</a> and <a href="https://www.routeviews.org/">RouteViews</a>.
+      AS relationships: <a href="https://www.caida.org/catalog/datasets/as-relationships/">CAIDA</a>.
+      Times are IST (UTC+05:30).<!--built--></p>
+  </footer>
+</body>
+</html>
