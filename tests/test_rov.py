@@ -1,0 +1,72 @@
+import gzip
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from pipeline import rov
+
+AS_OF = "2026-12-05T17:45:00+05:30"
+MANIFEST = {"schema_version": 1, "as_of": AS_OF, "generated_at": AS_OF, "feeds_total": 3,
+            "inputs": {"rpki_as_of": "2026-12-05T17:30:00+05:30"},
+            "counts": {"routes": 10, "routes_by_state": {"valid": 5, "valid_by_max_length": 1, "notfound": 2, "invalid": 2},
+                       "invalid_by_reason": {"asn": 1, "length": 1}, "loose": {"loose": 2, "loose_asns": 2}}}
+INVALIDS = {"schema_version": 1, "as_of": AS_OF, "inputs": {"feeds": ["f0", "f1", "f2"]}, "invalid_routes": [
+    {"prefix": "192.0.2.0/24", "origin": 64500, "reason": "asn", "rir": "apnic", "cc": "IN", "holder_check": "different_holder",
+     "feeds": ["f2", "f0"], "vrps": [[64501, "192.0.2.0/23", 23]], "upstreams": [64510], "aspa": False},
+    {"prefix": "198.51.100.0/25", "origin": 64501, "reason": "length", "rir": "ripencc", "cc": "NL", "holder_check": "odd",
+     "feeds": ["f1", "gone"], "vrps": [[64501, "198.51.100.0/24", 24]], "upstreams": [], "aspa": True}]}
+LOOSE = {"schema_version": 1, "loose_roas": [
+    {"asn": 64501, "prefix": "203.0.113.0/24", "max_length": 26, "tas": ["apnic"], "cc": "IN", "status": "unannounced",
+     "exposed_share": 1.0, "exposed_blocks": 4, "exposed": ["203.0.113.0/24"], "aspa": True},
+    {"asn": 64601, "prefix": "2001:db8::/32", "max_length": 48, "tas": ["apnic"], "cc": "IN", "status": "exposed",
+     "exposed_share": 0.5, "exposed_blocks": 32768, "exposed": ["2001:db8:8000::/33"], "aspa": False}]}
+ALERTS = {"schema_version": 1, "counts": {"open_by_kind": {"invalid": 1, "lost": 1}}, "open": [
+    {"kind": "invalid", "prefix": "192.0.2.0/24", "origin": 64500, "asns": [64500, 64501], "feeds": 2, "rir": "apnic",
+     "since": AS_OF, "reason": "asn", "holder_check": "different_holder"},
+    {"kind": "lost", "prefix": "198.18.0.0/15", "origin": 64700, "asns": [64700], "feeds": 3, "rir": "arin", "since": AS_OF}]}
+
+
+class RovTest(unittest.TestCase):
+    def test_summary_rows(self):
+        s = rov.summary_doc(MANIFEST, INVALIDS, LOOSE, ALERTS)
+        self.assertEqual(s["fields"][:3], ["prefix", "origin", "reason"])
+        self.assertEqual(s["invalid"][0][:7], ["192.0.2.0/24", 64500, "asn", "apnic", "IN", "different_holder", [0, 2]])
+        self.assertEqual(s["invalid"][1][5], "unknown")  # holder check not known -> unknown
+        self.assertEqual(s["invalid"][1][6], [1])  # feed not in the list dropped
+        self.assertEqual(s["loose"], [["apnic", "IN", "exposed", 1, 0], ["apnic", "IN", "unannounced", 1, 1]])
+        self.assertEqual(s["alerts"], [["invalid", "apnic", 1], ["lost", "arin", 1]])
+        self.assertEqual(s["rpki_as_of"], "2026-12-05T17:30:00+05:30")
+
+    def test_wrong_run_refused(self):
+        with self.assertRaises(ValueError):
+            rov.summary_doc(MANIFEST, {**INVALIDS, "as_of": "2026-12-05T16:45:00+05:30"}, LOOSE, ALERTS)
+        with self.assertRaises(ValueError):
+            rov.summary_doc({**MANIFEST, "schema_version": 2}, INVALIDS, LOOSE, ALERTS)
+
+    def test_asn_docs(self):
+        b = rov.asn_docs(LOOSE, ALERTS)
+        a = b[64501 % 100]["64501"]
+        self.assertEqual(a["loose"][0][:3], ["203.0.113.0/24", 26, "unannounced"])
+        self.assertEqual([x[0] for x in a["alerts"]], ["invalid"])  # the VRP holder gets the invalid alert too
+        self.assertEqual(b[0]["64700"]["alerts"][0][0], "lost")
+
+    def test_build_and_missing(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            work, out = t / "work", t / "out"
+            self.assertFalse(rov.build(work, out))
+            self.assertFalse(out.exists())
+            work.mkdir()
+            (work / "manifest.json").write_text(json.dumps(MANIFEST))
+            (work / "rov_invalids.json.gz").write_bytes(gzip.compress(json.dumps(INVALIDS).encode()))
+            (work / "loose_roas.json.gz").write_bytes(gzip.compress(json.dumps(LOOSE).encode()))
+            (work / "rov_alerts.json").write_text(json.dumps(ALERTS))
+            self.assertTrue(rov.build(work, out))
+            self.assertEqual(len(list((out / "asn").glob("*.json"))), rov.BUCKETS)
+            self.assertIn("64601", json.loads((out / "asn" / "1.json").read_text()))
+            self.assertFalse(rov.build(None, t / "out2"))
+
+
+if __name__ == "__main__":
+    unittest.main()

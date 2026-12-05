@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RPKI ROV · ASPA Monitor</title>
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="RPKI route origin validation (ROV) of every route in hourly RIPE RIS and RouteViews feeds: Invalid routes by registry and country, loose ROAs, and a check for any AS number. Developed by Gaurav Kansal.">
+  <link rel="canonical" href="{{PORTAL_URL}}/rov/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ASPA Monitor">
+  <meta property="og:title" content="RPKI ROV · ASPA Monitor">
+  <meta property="og:description" content="RPKI route origin validation (ROV) of every route in hourly RIPE RIS and RouteViews feeds: Invalid routes by registry and country, loose ROAs, and a check for any AS number. Developed by Gaurav Kansal.">
+  <meta property="og:url" content="{{PORTAL_URL}}/rov/">
+  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="{{PORTAL_URL}}/assets/logo-512.png">
+  <meta property="og:image:alt" content="ASPA Monitor logo: a yellow road sign with an up arrow, NO DETOUR and ASPA">
+  <meta name="author" content="Gaurav Kansal">
+  <meta name="copyright" content="© 2026 Gaurav Kansal">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=(!t||t==="auto")?(matchMedia("(prefers-color-scheme: dark)").matches?"midnight":"daylight"):t}catch(e){}</script>
+  <script>/* If page code fails to load (GitHub Pages can answer 503 just after a deploy), reload once; a second failure within a minute shows a note instead. */window.codeFailed=function(){try{var k="reloaded:"+location.pathname,t=+sessionStorage.getItem(k)||0;if(Date.now()-t>60000){sessionStorage.setItem(k,String(Date.now()));setTimeout(function(){location.reload()},1500);return}}catch(e){}var m=document.querySelector("main")||document.body,p=document.createElement("p");p.className="banner stale";p.textContent="Part of this page did not load (the server was busy). Please reload it in a minute.";m.prepend(p)}</script>
+  <script type="module" src="/assets/theme.js" onerror="codeFailed()"></script>
+  <script type="module" src="/assets/rovpage.js" onerror="codeFailed()"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">ASPA Monitor <span class="beta-tag" title="This portal is in beta: features and data may change, and results can be incomplete or late.">Beta</span></a>
+    <nav><a href="/lookup/">Prefix lookup</a><a href="/aspa/">ASPA</a><a href="/hygiene/">Hygiene</a><a href="/rov/" aria-current="page">ROV</a><a href="/alerts/">Alerts</a></nav>
+  </header>
+  <main>
+    <h1>RPKI route origin validation</h1>
+    <p id="rov-status" class="banner">Loading…</p>
+    <p class="muted small">Every hour, each route in this portal's RIPE RIS and RouteViews feeds is checked against the
+      ROAs (VRPs) of this project's own RPKI validator. This describes routing data, not intent.</p>
+    <div id="rov-global" class="tiles" aria-live="polite"></div>
+
+    <section>
+      <h2>Check an AS</h2>
+      <form id="rov-form" class="lookup aspa-lookup" autocomplete="off">
+        <label class="field"><span>AS number</span><input id="r-asn" name="asn" inputmode="numeric" placeholder="4758"></label>
+        <button type="submit">Check</button>
+      </form>
+      <div id="rov-card" aria-live="polite"></div>
+    </section>
+
+    <section>
+      <h2>By registry and country</h2>
+      <div id="rov-controls" class="h-controls"></div>
+      <div id="rov-tiles" class="tiles" aria-live="polite"></div>
+      <div id="rov-countries"></div>
+    </section>
+
+    <section>
+      <h2>Invalid routes</h2>
+      <p class="muted small">Routes that a ROA covers but does not allow: either no ROA names the origin AS ("wrong AS"),
+        or the prefix is longer than the ROA's maxLength ("too specific"). The holder check (APNIC so far) compares who
+        holds the prefix and the AS in registry data.</p>
+      <div id="rov-list"></div>
+    </section>
+
+    <section class="h-method">
+      <h2>How this is computed</h2>
+      <p>Each distinct prefix and origin AS seen in our feeds is validated once per hour (RFC 6811): <strong>Valid</strong>
+        if a ROA names the origin and allows the prefix length, <strong>Invalid</strong> if ROAs cover the prefix but none
+        allows it, <strong>NotFound</strong> if no ROA covers it. Routes with an AS_SET origin are skipped.</p>
+      <p><strong>Loose ROAs.</strong> A ROA whose maxLength is longer than its prefix allows more-specific routes. If the AS
+        does not announce them, anyone can announce them with a forged path ending in that AS and ROV says Valid. An ASPA
+        for the AS makes such a forged path ASPA Invalid wherever ASPA is checked.</p>
+      <p><strong>Caveats.</strong> Many networks drop Invalid routes, so these reach us only through feeds that don't:
+        seeing an Invalid route is firm evidence that it is announced; not seeing one proves nothing. "Not announced"
+        means not seen in our feeds; a route kept regional or at an IXP can be missed. The holder check uses registry
+        data and cannot see business arrangements (for example, a customer announcing space it was assigned).
+        This page describes routing data, not intent.</p>
+      <p class="muted small">Registry and country: the NRO combined delegation statistics. RPKI: this project's validated
+        data (rpki-aspa-data). Computed by <a href="https://github.com/aspa-monitor/rov-validation">rov-validation</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p class="credit">Designed, implemented and owned by <a href="https://www.gauravkansal.in/" rel="author">Gaurav Kansal</a>.</p>
+    <p class="disclaimer"><strong>Disclaimer:</strong> this is a best-effort project, provided as is and without
+      any warranty. Data can be delayed, incomplete or wrong. Check important findings against other sources
+      before acting on them.</p>
+    <p>Routing data: <a href="https://ris.ripe.net/">RIPE NCC RIS</a> and <a href="https://www.routeviews.org/">RouteViews</a>.
+      RPKI: this project's own validator (rpki-aspa-data).
+      Times are IST (UTC+05:30).<!--built--></p>
+  </footer>
+</body>
+</html>

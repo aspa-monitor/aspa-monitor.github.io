@@ -4,5 +4,6 @@
   <url><loc>{{PORTAL_URL}}/lookup/</loc></url>
   <url><loc>{{PORTAL_URL}}/aspa/</loc></url>
   <url><loc>{{PORTAL_URL}}/hygiene/</loc></url>
+  <url><loc>{{PORTAL_URL}}/rov/</loc></url>
   <url><loc>{{PORTAL_URL}}/alerts/</loc></url>
 </urlset>

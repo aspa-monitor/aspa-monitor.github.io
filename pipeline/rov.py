@@ -1,0 +1,171 @@
+"""RPKI route origin validation (ROV) results for the /rov/ page, from rov-validation's rolling "latest" release.
+
+rov-validation checks every route in this portal's RIPE RIS and RouteViews feeds against the VRPs of our own RPKI
+validator (rpki-aspa-data), each hour. This module only reshapes its files for the page:
+
+    data/rov/summary.json = {schema_version, source, built, generated_at, as_of, rpki_as_of, feeds_total,
+        counts: {routes, routes_by_state, invalid_by_reason, invalid_by_holder_check, vrps, loose, alerts},
+        feeds: [source name, ...],
+        fields: [...], invalid: [[prefix, origin, reason, rir, cc, holder_check, [feed index, ...], vrps, upstreams,
+                                  aspa], ...]   (most feeds first, as rov-validation writes them),
+        loose_fields: [...], loose: [[ta, cc, status, n, with_aspa], ...]   (loose ROAs counted per first trust
+                                  anchor, AS country and status),
+        alerts_fields: [...], alerts: [[kind, rir, n], ...]   (open ROV alerts per kind and origin registry)}
+    data/rov/asn/<asn % 100>.json = {"<asn>": {
+        "loose": [[prefix, max_length, status, exposed_share, exposed_blocks, [exposed prefix, ...], aspa, [ta, ...]], ...],
+        "alerts": [[kind, prefix, origin, reason, holder_check, feeds, since], ...]}}   (open alerts the AS is in)
+
+If the download is missing or looks wrong, nothing is written and the page says the data is not available.
+
+    python -m pipeline.rov download --work work/rov
+"""
+import argparse
+import gzip
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from pipeline.ris.fetch import _get
+from pipeline.timefmt import now_ist
+
+RELEASE_BASE = "https://github.com/aspa-monitor/rov-validation/releases/download/latest/"
+SUPPORTED_SCHEMA = {1}
+FILES = ("rov_invalids", "loose_roas", "rov_alerts")
+BUCKETS = 100
+REASONS = ("asn", "length")
+HOLDER_CHECKS = ("length", "sibling_as", "same_holder", "different_holder", "unknown")
+LOOSE_STATUS = ("exposed", "unannounced")
+KINDS = ("invalid", "lost", "forged")
+INVALID_FIELDS = ("prefix", "origin", "reason", "rir", "cc", "holder_check", "feeds", "vrps", "upstreams", "aspa")
+LOOSE_FIELDS = ("ta", "cc", "status", "n", "with_aspa")
+ALERT_FIELDS = ("kind", "rir", "n")
+
+
+def download(work: Path) -> None:
+    """manifest.json and the files the page uses, size- and sha256-checked against the manifest."""
+    manifest = json.loads(_get(RELEASE_BASE + "manifest.json", timeout=30))
+    if manifest.get("schema_version") not in SUPPORTED_SCHEMA:
+        raise RuntimeError(f"rov-validation schema_version {manifest.get('schema_version')!r} not supported")
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    for key in FILES:
+        meta = manifest["files"][key]
+        data = _get(RELEASE_BASE + meta["asset"], timeout=120)
+        if len(data) != meta["bytes"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:
+            raise RuntimeError(f"{meta['asset']}: size or sha256 differs from the manifest")
+        (work / meta["asset"]).write_bytes(data)
+        print(f"downloaded rov-validation {meta['asset']}: {len(data) / 1e3:.0f} kB, as of {manifest.get('as_of')}")
+
+
+def _check(cond: bool, what: str) -> None:
+    if not cond:
+        raise ValueError(what)
+
+
+def summary_doc(manifest: dict, invalids: dict, loose: dict, alerts: dict) -> dict:
+    """The page's summary (counts, every Invalid route in compact rows, loose ROA and alert counts)."""
+    for name, d in (("manifest", manifest), ("rov_invalids", invalids), ("loose_roas", loose), ("rov_alerts", alerts)):
+        _check(d.get("schema_version") in SUPPORTED_SCHEMA, f"{name} schema_version {d.get('schema_version')!r}")
+    _check(invalids.get("as_of") == manifest.get("as_of"), "rov_invalids is not from the manifest's run")
+    feeds = list(invalids.get("inputs", {}).get("feeds") or [])
+    at = {f: i for i, f in enumerate(feeds)}
+    rows = []
+    for r in invalids["invalid_routes"]:
+        _check(isinstance(r.get("origin"), int) and r.get("reason") in REASONS and isinstance(r.get("prefix"), str),
+               f"bad invalid route {str(r)[:120]}")
+        hc = r.get("holder_check") if r.get("holder_check") in HOLDER_CHECKS else "unknown"
+        rows.append([r["prefix"], r["origin"], r["reason"], r.get("rir"), r.get("cc"), hc,
+                     sorted(at[f] for f in r.get("feeds", []) if f in at), r.get("vrps", []), r.get("upstreams", []),
+                     bool(r.get("aspa"))])
+    loose_n = {}
+    for v in loose["loose_roas"]:
+        _check(isinstance(v.get("asn"), int) and v.get("status") in LOOSE_STATUS, f"bad loose ROA {str(v)[:120]}")
+        key = ((v.get("tas") or ["unknown"])[0], v.get("cc") or "ZZ", v["status"])
+        n = loose_n.setdefault(key, [0, 0])
+        n[0] += 1
+        n[1] += 1 if v.get("aspa") else 0
+    alert_n = {}
+    for a in alerts["open"]:
+        _check(a.get("kind") in KINDS, f"bad alert {str(a)[:120]}")
+        key = (a["kind"], a.get("rir") or "unknown")
+        alert_n[key] = alert_n.get(key, 0) + 1
+    c = manifest.get("counts", {})
+    lc = c.get("loose", {})
+    return {
+        "schema_version": 1, "source": RELEASE_BASE, "built": now_ist(),
+        "generated_at": manifest.get("generated_at"), "as_of": manifest.get("as_of"),
+        "rpki_as_of": manifest.get("inputs", {}).get("rpki_as_of") or invalids.get("inputs", {}).get("rpki_as_of"),
+        "feeds_total": manifest.get("feeds_total"),
+        "counts": {"routes": c.get("routes"), "routes_by_state": c.get("routes_by_state"),
+                   "invalid_by_reason": c.get("invalid_by_reason"), "invalid_by_holder_check": c.get("invalid_by_holder_check"),
+                   "vrps": c.get("vrps"),
+                   "loose": {k: lc.get(k) for k in ("vrps_by_status", "loose", "loose_asns", "loose_with_aspa")},
+                   "alerts": alerts.get("counts", {}).get("open_by_kind")},
+        "feeds": feeds,
+        "fields": list(INVALID_FIELDS), "invalid": rows,
+        "loose_fields": list(LOOSE_FIELDS), "loose": [[*k, *n] for k, n in sorted(loose_n.items())],
+        "alerts_fields": list(ALERT_FIELDS), "alerts": [[*k, n] for k, n in sorted(alert_n.items())],
+    }
+
+
+def asn_docs(loose: dict, alerts: dict) -> dict:
+    """{bucket: {"<asn>": {"loose": [...], "alerts": [...]}}}: each AS's loose ROAs and the open alerts it is in."""
+    buckets = {}
+
+    def entry(asn):
+        return buckets.setdefault(asn % BUCKETS, {}).setdefault(str(asn), {"loose": [], "alerts": []})
+    for v in loose["loose_roas"]:
+        entry(v["asn"])["loose"].append([v["prefix"], v.get("max_length"), v["status"], v.get("exposed_share"),
+                                         v.get("exposed_blocks"), v.get("exposed", []), bool(v.get("aspa")), v.get("tas", [])])
+    for a in alerts["open"]:
+        row = [a["kind"], a.get("prefix"), a.get("origin"), a.get("reason"), a.get("holder_check"), a.get("feeds"), a.get("since")]
+        for asn in sorted(set(a.get("asns") or [a.get("origin")])):
+            if isinstance(asn, int) and asn > 0:
+                entry(asn)["alerts"].append(row)
+    for b in buckets.values():
+        for e in b.values():
+            e["loose"].sort(key=lambda r: (r[2] != "exposed", -(r[4] or 0), r[0]))
+            e["alerts"].sort(key=lambda r: (KINDS.index(r[0]), -(r[5] or 0), r[1] or ""))
+    return buckets
+
+
+def build(work: Path, out: Path) -> bool:
+    """Write data/rov/; False (nothing written) when the download is missing or wrong."""
+    try:
+        if not work or not (work / "manifest.json").exists():
+            raise FileNotFoundError("no download")
+        manifest = json.loads((work / "manifest.json").read_text())
+        invalids = json.loads(gzip.decompress((work / "rov_invalids.json.gz").read_bytes()))
+        loose = json.loads(gzip.decompress((work / "loose_roas.json.gz").read_bytes()))
+        alerts = json.loads((work / "rov_alerts.json").read_text())
+        summary = summary_doc(manifest, invalids, loose, alerts)
+        buckets = asn_docs(loose, alerts)
+    except (ValueError, KeyError, OSError) as e:
+        print(f"warning: rov-validation data unusable ({e}); /rov/ will say the data is not available")
+        return False
+    (out / "asn").mkdir(parents=True, exist_ok=True)
+    dump = lambda doc: json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
+    total = len(data := dump(summary))
+    (out / "summary.json").write_bytes(data)
+    for i in range(BUCKETS):
+        total += len(data := dump(buckets.get(i, {})))
+        (out / "asn" / f"{i}.json").write_bytes(data)
+    print(f"rov-validation: {len(summary['invalid'])} Invalid routes, {len(loose['loose_roas'])} loose ROAs, "
+          f"{len(alerts['open'])} open alerts, {total / 1e6:.1f} MB, as of {summary['as_of']}")
+    return True
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("download")
+    d.add_argument("--work", type=Path, required=True)
+    args = ap.parse_args(argv)
+    if args.cmd == "download":
+        download(args.work)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

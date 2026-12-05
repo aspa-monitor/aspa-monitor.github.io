@@ -166,7 +166,7 @@ button:disabled { opacity: 0.6; cursor: default; transform: none; }
 @media (max-width: 640px) {
   .route dl { grid-template-columns: 1fr; gap: 4px; } .route dt { margin-top: 8px; }
   header.top { gap: 12px; padding: 10px 16px; flex-wrap: wrap; } .theme-pick span { display: none; }
-  nav { gap: 2px; flex-wrap: wrap; } nav a { padding: 6px 9px; white-space: nowrap; } /* four links fit one row at 375 px */
+  nav { gap: 0; flex-wrap: wrap; } nav a { padding: 6px 7px; white-space: nowrap; font-size: 0.94em; } /* five links fit one row at 375 px */
   main { padding: 8px 16px 40px; }
 }
 
