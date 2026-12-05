@@ -65,6 +65,7 @@
           <fieldset class="field sub-mode"><legend>Send</legend>
             <label><input type="radio" name="mode" value="daily" checked> A daily digest after 09:00 IST, on days with a change</label>
             <label><input type="radio" name="mode" value="immediate"> Each alert as it happens (checked hourly)</label>
+            <p class="muted small">Plus a summary every Monday while findings stay open.</p>
           </fieldset>
           <div id="e-turnstile" class="sub-turnstile"></div>
           <button type="submit" id="e-submit">Subscribe</button>
@@ -101,7 +102,8 @@
         our feeds). Weak hops, peers, customers and upstreams CAIDA cannot classify never open an alert.</p>
       <p><strong>Clears</strong> when, in two hourly runs in a row, the provider is in the ASPA, the hop is no longer
         seen at all, CAIDA no longer labels it a provider, or the ASPA is no longer published. A hop that drops to weak
-        evidence stays open. Each finding gives one alert when it opens and one when it clears.</p>
+        evidence stays open. Each finding gives one alert when it opens and one when it clears.
+        While findings stay open, email subscribers also get a short summary of them every Monday after 09:00 IST.</p>
       <p><strong>Noise control.</strong> When our list of feeds changes, the evidence of every hop shifts, so that run
         opens nothing new. At most 50 alerts open (and 50 clear) in one run; the rest wait for the next. When alerts
         started, the findings already open were loaded without alerts.</p>
