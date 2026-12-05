@@ -46,7 +46,7 @@ ROV_REASONS = {
     "upstream_known": "its upstream is now a known neighbour",
 }
 ROV_TOPIC = {"invalid": "RPKI Invalid", "lost": "lost its ROA", "forged": "possible forged-origin hijack"}
-ROV_HOLDER = {  # rov-validation's holder_check, in the alert emails' neutral words (registry data, APNIC only so far)
+ROV_HOLDER = {  # rov-validation's holder_check, in the alert emails' neutral words (registry data, all five RIRs)
     "sibling_as": "AS{o} is registered to the same organisation as an AS this ROA names (registry data): add AS{o} to "
                   "the ROA, or announce from the AS the ROA names.",
     "same_holder": "AS{o} is registered to the organisation that holds this space (registry data): the ROA is probably "

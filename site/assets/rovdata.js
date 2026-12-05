@@ -7,7 +7,7 @@ export const REASONS = {
   length: { name: "too specific", text: "A ROA names this origin AS, but allows only shorter prefixes (maxLength)." },
 };
 
-// rov-validation's holder check (APNIC only so far), in the same neutral words as the alert emails.
+// rov-validation's holder check (registry holder IDs of all five RIRs), in the same neutral words as the alert emails.
 export const HOLDER_TEXT = {
   length: "the ROA allows only shorter prefixes",
   sibling_as: "announced from another AS of the same organisation (registry data)",

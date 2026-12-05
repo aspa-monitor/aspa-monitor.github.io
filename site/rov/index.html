@@ -56,8 +56,9 @@
     <section>
       <h2>Invalid routes</h2>
       <p class="muted small">Routes that a ROA covers but does not allow: either no ROA names the origin AS ("wrong AS"),
-        or the prefix is longer than the ROA's maxLength ("too specific"). The holder check (APNIC so far) compares who
-        holds the prefix and the AS in registry data.</p>
+        or the prefix is longer than the ROA's maxLength ("too specific"). The holder check compares who holds the
+        prefix and the AS in the registries' data (all five RIRs). It is left open (—) when the two are in different
+        registries, since each registry has its own holder IDs, or when the registry data cannot tell.</p>
       <div id="rov-list"></div>
     </section>
 

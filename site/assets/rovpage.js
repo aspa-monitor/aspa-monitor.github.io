@@ -28,7 +28,10 @@ const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="a
   ? '<span class="t1-tag" title="Tier 1 network (our fixed list)">Tier 1</span>' : ""}${IX_TAG}</span>`;
 const prefixLink = (p) => `<a href="/lookup/?q=${encodeURIComponent(p)}">${esc(p)}</a>`;
 const reasonTag = (r) => `<span class="h-group warn" title="${esc(REASONS[r]?.text || "")}">${esc(REASONS[r]?.name || r)}</span>`;
-const holderText = (h) => (HOLDER_TEXT[h] ? `<span class="small">${esc(HOLDER_TEXT[h][0].toUpperCase() + HOLDER_TEXT[h].slice(1))}</span>` : '<span class="muted small">—</span>');
+const HOLDER_OPEN = "Not decided: the prefix and the AS are in different registries (each has its own holder IDs), " +
+  "or the registry data cannot tell (for example a national registry's shared pool).";
+const holderText = (h) => (HOLDER_TEXT[h] ? `<span class="small">${esc(HOLDER_TEXT[h][0].toUpperCase() + HOLDER_TEXT[h].slice(1))}</span>`
+  : `<span class="muted small has-note" title="${esc(HOLDER_OPEN)}">—</span>`);
 const CC_NOTE = "The country the origin AS is registered to, from the registries' delegation data. " +
   "It is not where the routes are seen: a network registered in one country can operate in others.";
 const ccLabel = (text) => `<span class="has-note" title="${esc(CC_NOTE)}">${esc(text)}</span>`;
