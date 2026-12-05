@@ -632,3 +632,11 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 /* Headings scrolled to (e.g. after picking a country on /hygiene/) stay clear of the sticky page header. */
 main h2 { scroll-margin-top: 100px; }
 .h-cc-all { display: block; font-family: var(--sans); white-space: nowrap; }
+/* AS suggestions under an AS-list box (asnsuggest.js). */
+.asn-suggest-wrap { position: relative; }
+.asn-suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin: 4px 0 0; padding: 4px; list-style: none;
+  max-height: 300px; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow); text-transform: none; letter-spacing: normal; font-weight: 400; }
+.asn-suggest li { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 7px; cursor: pointer; }
+.asn-suggest li:hover, .asn-suggest li[aria-selected="true"] { background: var(--card-2); }
+.asn-suggest .asname { font-size: 0.86em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

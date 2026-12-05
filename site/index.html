@@ -69,16 +69,6 @@
       <thead><tr><th>Source</th><th>Collector</th><th>Peer</th><th class="num">Routes</th><th>Data as of</th></tr></thead>
       <tbody></tbody>
     </table>
-
-    <h2>How it works</h2>
-    <ul>
-      <li><a href="https://github.com/aspa-monitor/ris-routing-data">ris-routing-data</a> turns RIS and RouteViews dumps and
-        updates into an hourly routing snapshot, published as GitHub Releases.</li>
-      <li><a href="https://github.com/aspa-monitor/rpki-aspa-data">rpki-aspa-data</a> publishes validated ASPA objects.</li>
-      <li><a href="https://github.com/aspa-monitor/aspa-validation">aspa-validation</a> combines both into ASPA verdicts.</li>
-      <li>This site downloads those releases every hour, splits them into small files by address block
-        and serves them as static pages (<a href="https://github.com/aspa-monitor/aspa-monitor.github.io">source</a>).</li>
-    </ul>
   </main>
   <footer>
     <p class="credit">Designed, implemented and owned by <a href="https://www.gauravkansal.in/" rel="author">Gaurav Kansal</a>.</p>

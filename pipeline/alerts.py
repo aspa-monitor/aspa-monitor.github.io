@@ -165,6 +165,12 @@ def feeds(doc: dict, asns: set[int], names: dict, ixrs: dict) -> dict[str, str]:
     return out
 
 
+def suggest_doc(asns: set[int], names: dict, built: str) -> dict:
+    """data/alerts/asns.json for the AS suggestions in the email form: every AS with an ASPA (the ones alerts can be
+    about), with its short name. {"built": IST, "asns": [[asn, "short name"], ...]} sorted by number."""
+    return {"built": built, "asns": [[a, short_name(names.get(str(a)) or names.get(a))] for a in sorted(asns)]}
+
+
 def build(work: Path | None, out: Path, site_out: Path, names: dict, ixrs: dict, asns: set[int]) -> bool:
     """Write data/validation/alerts.json and alerts/*.xml; False (nothing written) if missing or wrong."""
     src = work / "alerts.json" if work else None

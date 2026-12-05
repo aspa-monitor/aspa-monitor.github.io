@@ -55,7 +55,7 @@
       <div id="email-box">
         <form id="email-form" class="lookup sub-form" autocomplete="on" hidden>
           <label class="field grow"><span>Email address</span><input id="e-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="noc@example.net"></label>
-          <label class="field grow"><span>AS numbers (up to 20)</span><input id="e-asns" name="asns" required placeholder="9885, 148000"></label>
+          <label class="field grow asn-suggest-wrap"><span>AS numbers (up to 20)</span><input id="e-asns" name="asns" required placeholder="9885, 148000"></label>
           <fieldset class="field sub-mode"><legend>Send</legend>
             <label><input type="radio" name="mode" value="daily" checked> A daily digest after 09:00 IST, on days with a change</label>
             <label><input type="radio" name="mode" value="immediate"> Each alert as it happens (checked hourly)</label>
@@ -73,8 +73,7 @@
           Nothing is kept until you press Confirm on the page the confirmation email links to; an unconfirmed request is
           deleted after 48 hours. Every email has a link to change your ASes or unsubscribe; unsubscribing deletes your
           address and ASes at once. Emails have no tracking pixels or tracked links. Your address is used only for these
-          alerts and is never shared, except with the service that delivers the email (Resend). The sign-up form uses
-          Cloudflare Turnstile to keep bots out. The data is stored in Cloudflare (D1).</p>
+          alerts and is never shared.</p>
       </details>
     </section>
 
@@ -102,9 +101,6 @@
       <p><strong>Caveats.</strong> We only see paths that reach our collectors. CAIDA's relationship labels are inferred
         and can be wrong. An IX route server (tagged IX) is not a transit provider, but if it shows up in AS paths its
         clients should list it. Check before changing an ASPA.</p>
-      <p class="muted small">Computed by <a href="https://github.com/aspa-monitor/aspa-validation">aspa-validation</a>
-        from this project's RPKI data (rpki-aspa-data), RIPE RIS and RouteViews feeds, and The CAIDA AS Relationships
-        Dataset (<a href="https://www.caida.org/about/legal/aua/public_aua/">CAIDA Acceptable Use Agreement</a>).</p>
     </section>
   </main>
 

@@ -7,6 +7,7 @@ import { RIRS } from "./hygienedata.js";
 import { KINDS, REASONS, asnListText, durationText, eventCounts, feedPath, filterEvents, hoursBetween, openCounts, parseAsn,
   parseAsnList } from "./alertsdata.js";
 import { alertsConfig, call, turnstile } from "./alertsapi.js";
+import { attachAsnSuggest } from "./asnsuggest.js";
 
 const DATA = "/data/validation/alerts.json";
 const LATE_HOURS = 3;
@@ -136,6 +137,7 @@ async function setupEmail() {
   const form = $("#email-form");
   if (!cfg) { $("#email-off").hidden = false; return; }
   form.hidden = false;
+  attachAsnSuggest($("#e-asns"));
   if (state.asn != null && !$("#e-asns").value) $("#e-asns").value = `AS${state.asn}`;
   const widget = cfg.turnstile_sitekey ? await turnstile($("#e-turnstile"), cfg.turnstile_sitekey) : null;
   const msg = (text, kind) => { const m = $("#e-msg"); m.textContent = text; m.className = `sub-msg ${kind}`; };

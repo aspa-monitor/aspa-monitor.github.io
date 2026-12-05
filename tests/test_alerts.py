@@ -100,5 +100,12 @@ class TestAlertsConfig(unittest.TestCase):
                              {"api": "https://w.example.workers.dev", "turnstile_sitekey": "0x4AAAAAAA_b-c"})
 
 
+class TestSuggest(unittest.TestCase):
+    def test_suggest_doc(self):
+        names = {13335: "CLOUDFLARENET - Cloudflare, Inc., US", 9829: "BSNL-NIB - National Internet Backbone, IN"}
+        doc = alerts.suggest_doc({13335, 9829, 64500}, names, "2026-12-05T10:00:00+05:30")
+        self.assertEqual(doc["asns"], [[9829, "National Internet Backbone"], [13335, "Cloudflare, Inc."], [64500, ""]])
+
+
 if __name__ == "__main__":
     unittest.main()
