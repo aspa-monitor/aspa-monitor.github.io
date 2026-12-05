@@ -43,7 +43,7 @@ class TestAlerts(unittest.TestCase):
                                   "AS7642 Example Net: provider AS174 Cogent Communications seen, not in its ASPA"])
         self.assertEqual(all_.find(A + "updated").text, CLEARED["at"])
         ids = [e.find(A + "id").text for e in all_.iter(A + "entry")]
-        self.assertEqual(ids[1], "tag:aspa-monitor.gauravkansal.in,2026:alert/7642-174-opened-202612031350")
+        self.assertEqual(ids[1], f"{alerts.TAG}alert/7642-174-opened-202612031350")
         self.assertIn("starts empty", all_.find(A + "subtitle").text)   # only the all-ASes feed says so
         self.assertNotIn("starts empty", ET.fromstring(files["AS7642.xml"]).find(A + "subtitle").text)
 

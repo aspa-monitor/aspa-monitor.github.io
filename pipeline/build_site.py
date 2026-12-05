@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from pipeline import alerts, asnames, aspa, asregions, rpki, validation
+from pipeline import alerts, asnames, aspa, asregions, portal, rpki, validation
 from pipeline.ris import fetch, shard
 from pipeline.timefmt import IST, now_ist, parse_iso
 
@@ -42,6 +42,16 @@ def stamp_assets(out: Path) -> str:
         text = re.sub(r'from "(\./[\w.-]+\.js)"', rf'from "\1?v={v}"', text)
         js.write_text(text)
     return v
+
+
+def stamp_portal(out: Path, url: str = portal.PORTAL_URL) -> None:
+    """Fill in the portal's own address (pipeline/portal.py) where the pages, sitemap and robots.txt say
+    {{PORTAL_URL}}, so a domain move is one change."""
+    for f in out.rglob("*"):
+        if f.suffix in (".html", ".xml", ".txt") and f.is_file():
+            text = f.read_text()
+            if portal.PLACEHOLDER in text:
+                f.write_text(text.replace(portal.PLACEHOLDER, url))
 
 
 BUILT_MARK = "<!--built-->"
@@ -136,8 +146,9 @@ def main(argv=None) -> int:
     ap.add_argument("--ixrs", type=Path, help="PeeringDB route-server networks, for the IX tag (optional)")
     ap.add_argument("--asregions", type=Path, help="APNIC delegated stats for /aspa/'s India / AP region choice (optional)")
     ap.add_argument("--aspa", type=Path, help="ASPAs from `pipeline.aspa download` (optional: falls back to the live file)")
-    ap.add_argument("--live-aspa-url", default=os.environ.get("LIVE_ASPA_URL", ""),
-                    help="live site's data/aspa/aspas.json, reused when the fresh ASPA download is unusable")
+    ap.add_argument("--live-aspa-url", default=portal.LIVE_ASPA_URL,
+                    help="live site's data/aspa/aspas.json, reused when the fresh ASPA download is unusable "
+                         "('' to never fetch it)")
     ap.add_argument("--alerts-api", default=os.environ.get("ALERTS_API_URL", ""),
                     help="the alerts Worker's https URL (repository variable); empty: no email sign-up")
     ap.add_argument("--turnstile-sitekey", default=os.environ.get("TURNSTILE_SITEKEY", ""))
@@ -148,6 +159,7 @@ def main(argv=None) -> int:
         shutil.rmtree(args.out)
     shutil.copytree(REPO / "site", args.out)
     (args.out / ".nojekyll").write_text("")
+    stamp_portal(args.out)
     print(f"asset version {stamp_assets(args.out)}")
     manifest = build_ris(args.ris_work, args.out / "data" / "ris")
     stamp_built(args.out, manifest["built_at"])  # same time as the home page's "site built"

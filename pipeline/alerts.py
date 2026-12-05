@@ -18,10 +18,11 @@ from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from pipeline import portal
 from pipeline.timefmt import IST, now_ist
 
-SITE = "https://aspa-monitor.gauravkansal.in"
-TAG = "tag:aspa-monitor.gauravkansal.in,2026:"
+SITE = portal.PORTAL_URL
+TAG = f"tag:{portal.HOST},2026:"  # follows the domain: a move re-announces every entry once
 RELEASE = "https://github.com/aspa-monitor/aspa-validation/releases/download/latest/alerts.json"
 SUPPORTED_SCHEMA = {1}
 FEED_MAX = 200

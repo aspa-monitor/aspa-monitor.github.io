@@ -136,7 +136,7 @@ and deploys GitHub Pages from Actions. **Nothing is committed**: the data only e
 
 1. Runs hourly at `:35 UTC` (`:05 IST`), on push to `main`, and manually.
    Scheduled runs first compare the upstream `manifest.json` `generated_at` with the one the live site was built from
-   (`https://aspa-monitor.gauravkansal.in/data/ris/manifest.json`) and skip the deploy if nothing is new.
+   (`<portal>/data/ris/manifest.json`, address from `pipeline/portal.py`) and skip the deploy if nothing is new.
 2. `pipeline.ris.fetch` downloads `manifest.json`, checks `schema_version` (only `1` is supported; anything else fails
    the job and the old site stays up) and downloads every source's routes/paths/meta, checking size and SHA-256.
 3. `pipeline.build_site` copies `site/` and writes `data/ris/` with `pipeline.ris.shard`, then fails if the site is
@@ -200,7 +200,13 @@ No dependencies beyond the Python 3.12+ standard library (and Node 22 for the JS
 - Repository Settings → Pages → Source: **GitHub Actions**.
 - Custom domain `aspa-monitor.gauravkansal.in`: DNS `CNAME` record → `aspa-monitor.github.io`, domain set in
   Settings → Pages (with "Enforce HTTPS"). With Actions deployments GitHub ignores a `CNAME` file, so there is none.
-- The domain is hard-coded in: `site/*.html` (`canonical`, `og:url`, `og:image`, JSON-LD `url`), `site/robots.txt`,
-  `site/sitemap.xml`, `LIVE_MANIFEST_URL` / `LIVE_ASPA_URL` in `.github/workflows/pages.yml`, `USER_AGENT` in `pipeline/ris/fetch.py` and
-  `SITE` / `TAG` in `pipeline/alerts.py` (feed links and entry ids; changing `TAG` makes feed readers see every entry as new).
-  Pages and data use root-relative links (`/lookup/`, `/data/...`), so nothing else changes with the domain.
+- The portal's own address is one setting: `PORTAL_URL` in `pipeline/portal.py`. Pages, `sitemap.xml` and `robots.txt`
+  say `{{PORTAL_URL}}`, which `stamp_portal` in `pipeline/build_site.py` fills in; the Atom feeds' links and entry ids
+  (`SITE`, `TAG` in `pipeline/alerts.py`), the downloads' `User-Agent` and the live files the build reads back
+  (manifest, ASPA fallback) all come from it. Pages and data use root-relative links (`/lookup/`, `/data/...`).
+  `tests/test_portal.py` fails if the domain is hard-coded anywhere else.
+- Moving to another domain: (1) add the new domain's DNS `CNAME` → `aspa-monitor.github.io` and set it in
+  Settings → Pages; (2) change `PORTAL_URL` and push; (3) outside this repo: the alerts Worker's `PORTAL`
+  (`src/config.js`), the Turnstile widget's hostnames, the BIMI DNS record's logo URL and Google Search Console.
+  GitHub Pages serves one custom domain, so the old address stops working unless it is redirected elsewhere, and the
+  feeds' new entry ids make feed readers show every entry once more as new.

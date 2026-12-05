@@ -21,6 +21,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pipeline import portal
 from pipeline.timefmt import IST, now_ist
 
 RPKI_JSON_URL = "https://rpki.cloudflare.com/rpki.json"
@@ -28,7 +29,7 @@ SOURCE = "Cloudflare RPKI validator (rpki-client), rpki.cloudflare.com/rpki.json
 SCHEMA_VERSION = 1
 MIN_EXPECTED = 2000  # sanity check: 4,357 ASPAs on 2026-11-27, and the number only grows
 MAX_ASN = 2**32 - 1
-USER_AGENT = "aspa-monitor-portal (+https://aspa-monitor.gauravkansal.in/)"
+USER_AGENT = portal.USER_AGENT
 
 
 def get(url: str, timeout: int = 180) -> bytes:

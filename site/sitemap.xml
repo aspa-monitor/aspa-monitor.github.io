@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://aspa-monitor.gauravkansal.in/</loc></url>
-  <url><loc>https://aspa-monitor.gauravkansal.in/lookup/</loc></url>
-  <url><loc>https://aspa-monitor.gauravkansal.in/aspa/</loc></url>
-  <url><loc>https://aspa-monitor.gauravkansal.in/hygiene/</loc></url>
-  <url><loc>https://aspa-monitor.gauravkansal.in/alerts/</loc></url>
+  <url><loc>{{PORTAL_URL}}/</loc></url>
+  <url><loc>{{PORTAL_URL}}/lookup/</loc></url>
+  <url><loc>{{PORTAL_URL}}/aspa/</loc></url>
+  <url><loc>{{PORTAL_URL}}/hygiene/</loc></url>
+  <url><loc>{{PORTAL_URL}}/alerts/</loc></url>
 </urlset>

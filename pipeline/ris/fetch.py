@@ -1,6 +1,6 @@
 """Download the latest ris-routing-data release (server-side; browsers can't read Release assets).
 
-    python -m pipeline.ris.fetch check --live-url URL   # is there newer data than the live site?
+    python -m pipeline.ris.fetch check [--live-url URL]  # is there newer data than the live site?
     python -m pipeline.ris.fetch download --work DIR    # manifest + routes/paths/meta, sha256-checked
 """
 import argparse
@@ -13,11 +13,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from pipeline import portal
 from pipeline.timefmt import parse_iso
 
 RELEASE_BASE = "https://github.com/aspa-monitor/ris-routing-data/releases/download/latest/"
 SUPPORTED_SCHEMA = {1}
-USER_AGENT = "aspa-monitor-portal (+https://aspa-monitor.gauravkansal.in/)"
+USER_AGENT = portal.USER_AGENT
 
 
 class SchemaError(RuntimeError):
@@ -113,7 +114,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
-    c.add_argument("--live-url", required=True)
+    c.add_argument("--live-url", default=portal.LIVE_MANIFEST_URL, help="the live site's data/ris/manifest.json")
     d = sub.add_parser("download")
     d.add_argument("--work", type=Path, required=True)
     args = ap.parse_args(argv)
