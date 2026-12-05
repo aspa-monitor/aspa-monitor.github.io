@@ -1,5 +1,6 @@
 // Colour theme picker. The choice is kept in localStorage; "auto" follows the system light/dark setting.
 // A tiny inline script in each page's <head> applies the saved theme before first paint (no flash).
+// Every page loads this file, so it also turns the nav's Login link into Account when this browser is signed in.
 
 export const THEMES = {
   auto: "Auto (system)",
@@ -47,6 +48,20 @@ function mountPicker() {
   header.appendChild(label);
 }
 
+/** Signed in (an unexpired sign-in kept in this browser): the nav's Login link becomes Account. Nothing is sent. */
+// Loaded on its own (dynamic import) so the theme still works if it cannot be.
+async function navLogin() {
+  const a = document.querySelector('nav a[href="/login/"]');
+  if (!a) return;
+  try {
+    const stored = localStorage.getItem("pdbLogin");
+    if (!stored) return;   // never signed in here: no need to load anything
+    const { SESSION_KEY, liveLogin } = await import("./accountdata.js");
+    if (liveLogin(JSON.parse(localStorage.getItem(SESSION_KEY) || "null"))) { a.textContent = "Account"; a.href = "/account/"; }
+  } catch { /* stays Login */ }
+}
+
 apply(saved());
 dark.addEventListener("change", () => saved() === "auto" && apply("auto"));
 mountPicker();
+navLogin();

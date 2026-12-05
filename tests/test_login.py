@@ -19,6 +19,18 @@ class TestLoginPages(unittest.TestCase):
                 self.assertIn('<meta name="robots" content="noindex">', text)
                 self.assertIn('<meta name="referrer" content="no-referrer">', text)
 
+    def test_every_nav_has_login_and_theme_js_switches_it(self):
+        for p in sorted((REPO / "site").rglob("*.html")):
+            text = p.read_text()
+            if "<nav>" not in text:
+                continue
+            with self.subTest(page=str(p.relative_to(REPO))):
+                self.assertRegex(text, r'<a href="/login/"( aria-current="page")?>Login</a></nav>')
+                self.assertIn('src="/assets/theme.js"', text)
+        theme = (REPO / "site/assets/theme.js").read_text()
+        key = re.search(r'SESSION_KEY = "(\w+)"', (REPO / "site/assets/accountdata.js").read_text()).group(1)
+        self.assertIn(f'localStorage.getItem("{key}")', theme, "theme.js checks the same key the sign-in uses")
+
     def test_not_in_sitemap(self):
         sitemap = (REPO / "site" / "sitemap.xml").read_text()
         for path in ("/login/", "/account/"):

@@ -167,7 +167,7 @@ button:disabled { opacity: 0.6; cursor: default; transform: none; }
   .route dl { grid-template-columns: 1fr; gap: 4px; } .route dt { margin-top: 8px; }
   header.top { gap: 12px; padding: 10px 16px; flex-wrap: wrap; } .theme-pick span { display: none; }
   nav { gap: 0; flex-wrap: wrap; } nav a { padding: 6px 7px; white-space: nowrap; font-size: 0.94em; }
-  @media (max-width: 400px) { nav a { padding: 6px 4px; } }   /* all six links on one row at 375 px */
+  @media (max-width: 400px) { nav a { padding: 6px 3px; font-size: 0.9em; } }   /* all six links (Login or Account) on one row at 375 px */
   main { padding: 8px 16px 40px; }
 }
 
