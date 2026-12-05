@@ -110,8 +110,8 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   `alertsconfirm.js`, `alertsmanage.js`; both pages are `noindex`, `no-referrer`). The Worker's address and the
   Turnstile site key come from the repository variables `ALERTS_API_URL` and `TURNSTILE_SITEKEY` (pages.yml →
   `build_site.write_alerts_config` → `data/alerts/config.json`, `{"api": null}` when unset); without them the form says sign-up is not open yet.
-- **Sign in with PeeringDB** (`/login/`, `/login/callback/`, `/account/`; `noindex`, `no-referrer`, not in the nav or
-  sitemap yet): anyone with a PeeringDB account signs in (OAuth 2.0 with PKCE; the alerts Worker holds the PeeringDB
+- **Sign in with PeeringDB** (`/login/`, `/login/callback/`, `/account/`; `noindex`, `no-referrer`, not in the
+  sitemap; Login in the nav): anyone with a PeeringDB account signs in (OAuth 2.0 with PKCE; the alerts Worker holds the PeeringDB
   client secret and signs a 12-hour session, `src/login.js` in aspa-monitor/alerts). `/account/` lists the person's
   PeeringDB networks, each with PeeringDB's record (read live from PeeringDB's public API) and ASPA Monitor's own data
   (ASPA group, open ASPA and ROV findings, loose ROAs). The profile stays in the browser (`localStorage`); nothing is
