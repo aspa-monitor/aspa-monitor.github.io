@@ -469,6 +469,10 @@ form.sub-form { flex-direction: column; align-items: stretch; }
 .sub-mode label { display: flex; gap: 8px; align-items: center; text-transform: none; letter-spacing: normal; font-weight: 500;
   font-size: 15px; color: var(--fg); margin: 4px 0; }
 .sub-mode input { width: auto; }
+.sub-kinds label { align-items: flex-start; }
+.sub-kinds label input { margin-top: 4px; }
+.sub-kinds label > span > span { display: block; font-weight: 400; }
+.sub-kinds > p { margin: 2px 0 0; text-transform: none; letter-spacing: normal; font-size: 13px; font-weight: 400; }
 .sub-form button { align-self: flex-start; }
 .sub-msg:empty { display: none; }
 .sub-msg { margin: 0; }

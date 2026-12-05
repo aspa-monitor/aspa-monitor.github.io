@@ -56,6 +56,14 @@
         <form id="email-form" class="lookup sub-form" autocomplete="on" hidden>
           <label class="field grow"><span>Email address</span><input id="e-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="noc@example.net"></label>
           <label class="field grow asn-suggest-wrap"><span>AS numbers (up to 20)</span><input id="e-asns" name="asns" required placeholder="9885, 148000"></label>
+          <fieldset class="field sub-mode sub-kinds"><legend>Alerts</legend>
+            <label><input type="checkbox" name="kind" value="aspa" checked><span>ASPA alerts <span class="muted small">An upstream of
+              the AS that CAIDA labels a provider is seen, but the AS's ASPA does not list it.</span></span></label>
+            <label><input type="checkbox" name="kind" value="rov" checked><span>ROV alerts <span class="muted small">A route of the AS
+              is RPKI Invalid; another AS announces space the AS's ROA covers; a route loses its ROA; or a new more-specific
+              is Valid only through the ROA's maxLength (a possible forged-origin hijack).</span></span></label>
+            <p class="muted small">Each alert is followed by a note when it clears.</p>
+          </fieldset>
           <fieldset class="field sub-mode"><legend>Send</legend>
             <label><input type="radio" name="mode" value="daily" checked> A daily digest after 09:00 IST, on days with a change</label>
             <label><input type="radio" name="mode" value="immediate"> Each alert as it happens (checked hourly)</label>
@@ -69,7 +77,8 @@
       </div>
       <details class="h-method privacy">
         <summary>Privacy: what we keep and how to stop</summary>
-        <p>We keep only your email address, the AS numbers you chose, how often you want email, and when you confirmed.
+        <p>We keep only your email address, the AS numbers you chose, the alert kinds (ASPA, ROV) you chose, how often
+          you want email, and when you confirmed.
           Nothing is kept until you press Confirm on the page the confirmation email links to; an unconfirmed request is
           deleted after 48 hours. Every email has a link to change your ASes or unsubscribe; unsubscribing deletes your
           address and ASes at once. Emails have no tracking pixels or tracked links. Your address is used only for these

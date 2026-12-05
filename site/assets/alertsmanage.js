@@ -1,5 +1,5 @@
 // /alerts/manage/#t=<token>: shows a subscription and changes it only when a button is pressed.
-import { asnListText, parseAsnList } from "./alertsdata.js";
+import { asnListText, kindsText, parseAsnList, pickKinds } from "./alertsdata.js";
 import { call, hashToken } from "./alertsapi.js";
 
 const $ = (s) => document.querySelector(s);
@@ -8,9 +8,12 @@ const msg = (text, kind) => { const m = $("#m-msg"); m.textContent = text; m.cla
 const status = (text, stale) => { const s = $("#m-status"); s.textContent = text; s.className = stale ? "banner stale" : "banner"; };
 
 function show(d) {
-  $("#m-email").textContent = `Alerts for ${d.email}`;
+  const kinds = pickKinds(d.kinds);
+  $("#m-email").textContent = `${kindsText(kinds)} for ${d.email}`;
   $("#m-asns").value = asnListText(d.asns);
   for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === d.mode;
+  // An older answer without kinds means ASPA only (the Worker's default).
+  for (const c of document.querySelectorAll('input[name="kind"]')) c.checked = (kinds.length ? kinds : ["aspa"]).includes(c.value);
   $("#m-form").hidden = false;
 }
 
@@ -26,8 +29,10 @@ async function main() {
     if (bad.length) return msg(`Not an AS number: ${bad.join(", ")}`, "err");
     if (!asns.length) return msg("Keep at least one AS, or press Unsubscribe.", "err");
     if (asns.length > 20) return msg("At most 20 ASes.", "err");
+    const kinds = pickKinds([...document.querySelectorAll('input[name="kind"]:checked')].map((c) => c.value));
+    if (!kinds.length) return msg("Keep ASPA alerts, ROV alerts or both, or press Unsubscribe.", "err");
     $("#m-save").disabled = true;
-    const r = await call("/api/manage/update", { token, asns, mode: document.querySelector('input[name="mode"]:checked')?.value || "daily" });
+    const r = await call("/api/manage/update", { token, asns, kinds, mode: document.querySelector('input[name="mode"]:checked')?.value || "daily" });
     $("#m-save").disabled = false;
     if (!r.ok) return msg(r.error, "err");
     show(r);

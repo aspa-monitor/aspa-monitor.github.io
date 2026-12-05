@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
-  <title>Manage ASPA alerts · ASPA Monitor</title>
+  <title>Manage email alerts · ASPA Monitor</title>
   <meta name="theme-color" content="#4f46e5">
-  <meta name="description" content="Change or stop your ASPA Monitor email alerts.">
+  <meta name="description" content="Change or stop your ASPA Monitor email alerts (ASPA and ROV).">
   <link rel="canonical" href="https://aspa-monitor.gauravkansal.in/alerts/manage/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ASPA Monitor">
-  <meta property="og:title" content="Manage ASPA alerts · ASPA Monitor">
-  <meta property="og:description" content="Change or stop your ASPA Monitor email alerts.">
+  <meta property="og:title" content="Manage email alerts · ASPA Monitor">
+  <meta property="og:description" content="Change or stop your ASPA Monitor email alerts (ASPA and ROV).">
   <meta property="og:url" content="https://aspa-monitor.gauravkansal.in/alerts/manage/">
   <meta name="twitter:card" content="summary">
   <meta property="og:image" content="https://aspa-monitor.gauravkansal.in/assets/logo-512.png">
@@ -33,11 +33,19 @@
     <nav><a href="/lookup/">Prefix lookup</a><a href="/aspa/">ASPA</a><a href="/hygiene/">Hygiene</a><a href="/alerts/" aria-current="page">Alerts</a></nav>
   </header>
   <main>
-    <h1>Your ASPA alerts</h1>
+    <h1>Your email alerts</h1>
     <p id="m-status" class="banner">Loading…</p>
     <form id="m-form" class="lookup sub-form" hidden>
       <p id="m-email" class="muted"></p>
       <label class="field grow"><span>AS numbers (up to 20)</span><input id="m-asns" required></label>
+      <fieldset class="field sub-mode sub-kinds"><legend>Alerts</legend>
+        <label><input type="checkbox" name="kind" value="aspa"><span>ASPA alerts <span class="muted small">An upstream of
+          the AS that CAIDA labels a provider is seen, but the AS's ASPA does not list it.</span></span></label>
+        <label><input type="checkbox" name="kind" value="rov"><span>ROV alerts <span class="muted small">A route of the AS
+          is RPKI Invalid; another AS announces space the AS's ROA covers; a route loses its ROA; or a new more-specific
+          is Valid only through the ROA's maxLength (a possible forged-origin hijack).</span></span></label>
+        <p class="muted small">Each alert is followed by a note when it clears.</p>
+      </fieldset>
       <fieldset class="field sub-mode"><legend>Send</legend>
         <label><input type="radio" name="mode" value="daily"> A daily digest after 09:00 IST, on days with a change</label>
         <label><input type="radio" name="mode" value="immediate"> Each alert as it happens (checked hourly)</label>
@@ -47,7 +55,7 @@
       <p id="m-msg" class="sub-msg" aria-live="polite"></p>
     </form>
     <p class="muted small">Nothing changes until you press a button. Unsubscribing deletes your address and ASes at once.
-      <a href="/alerts/">About ASPA alerts</a>.</p>
+      <a href="/alerts/">About the alerts</a>.</p>
   </main>
 
   <footer>

@@ -103,8 +103,8 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   AS's findings that were open before the 30-day window, dated when they opened. Entry titles use short AS names (clipped
   at 28 characters as on the pages), the content has the registered names, evidence, IX route server and AS0 notes, and a
   link to /hygiene/#asn=.
-  **Email alerts:** "Get alerts by email" on /alerts/ (email, up to 20 ASes, daily digest after 09:00 IST or each alert,
-  Cloudflare Turnstile) talks to the alerts Worker in the private repo aspa-monitor/alerts, which keeps the subscribers.
+  **Email alerts:** "Get alerts by email" on /alerts/ (email, up to 20 ASes, alert kinds ASPA and/or ROV (both ticked
+  by default; sent as `kinds`), daily digest after 09:00 IST or each alert, Cloudflare Turnstile) talks to the alerts Worker in the private repo aspa-monitor/alerts, which keeps the subscribers.
   The confirm link opens `/alerts/confirm/#t=…` and every email links to `/alerts/manage/#t=…`; both pages change
   nothing until a button is pressed, so mail scanners that open links can't act (`site/assets/alertsapi.js`,
   `alertsconfirm.js`, `alertsmanage.js`; both pages are `noindex`, `no-referrer`). The Worker's address and the

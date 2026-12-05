@@ -63,3 +63,16 @@ export function parseAsnList(text) {
 
 /** Text for an AS list box: "AS9885, AS148000". */
 export const asnListText = (asns) => asns.map((a) => `AS${a}`).join(", ");
+
+/** Alert kinds an email subscriber can choose (the alerts Worker's KINDS). */
+export const ALERT_KINDS = ["aspa", "rov"];
+
+/** The chosen kinds in a fixed order, unknown and repeated ones dropped: ["rov", "x", "aspa"] -> ["aspa", "rov"]. */
+export const pickKinds = (kinds) => ALERT_KINDS.filter((k) => (kinds || []).includes(k));
+
+/** ["aspa", "rov"] -> "ASPA and ROV alerts"; ["rov"] -> "ROV alerts"; nothing known -> "ASPA alerts" (the Worker's
+ * default for older subscriptions). */
+export function kindsText(kinds) {
+  const k = pickKinds(kinds);
+  return `${(k.length ? k : ["aspa"]).map((x) => x.toUpperCase()).join(" and ")} alerts`;
+}

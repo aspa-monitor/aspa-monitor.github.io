@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { durationText, eventCounts, feedPath, filterEvents, hoursBetween, openCounts, parseAsn }
+import { durationText, eventCounts, feedPath, filterEvents, hoursBetween, kindsText, openCounts, parseAsn, pickKinds }
   from "../../site/assets/alertsdata.js";
 
 const events = [
@@ -43,4 +43,18 @@ test("AS lists for the email form", async () => {
   assert.deepEqual(parseAsnList("AS0 foo 12"), { asns: [12], bad: ["AS0", "foo"] });
   assert.deepEqual(parseAsnList(""), { asns: [], bad: [] });
   assert.equal(asnListText([9885, 148000]), "AS9885, AS148000");
+});
+
+test("pickKinds keeps known kinds in a fixed order", () => {
+  assert.deepEqual(pickKinds(["rov", "x", "aspa", "rov"]), ["aspa", "rov"]);
+  assert.deepEqual(pickKinds(["rov"]), ["rov"]);
+  assert.deepEqual(pickKinds([]), []);
+  assert.deepEqual(pickKinds(undefined), []);
+});
+
+test("kindsText names the chosen kinds, ASPA when none is known", () => {
+  assert.equal(kindsText(["rov", "aspa"]), "ASPA and ROV alerts");
+  assert.equal(kindsText(["rov"]), "ROV alerts");
+  assert.equal(kindsText(["aspa"]), "ASPA alerts");
+  assert.equal(kindsText(undefined), "ASPA alerts");
 });

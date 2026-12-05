@@ -1,5 +1,5 @@
 // /alerts/confirm/#t=<token>: one button that confirms an email sign-up (nothing happens on page load).
-import { asnListText } from "./alertsdata.js";
+import { asnListText, kindsText } from "./alertsdata.js";
 import { call, hashToken } from "./alertsapi.js";
 
 const $ = (s) => document.querySelector(s);
@@ -17,12 +17,12 @@ $("#c-go").addEventListener("click", async (e) => {
   const r = await call("/api/confirm", { token });
   if (!r.ok) { msg(r.error, "err"); return; }
   history.replaceState(null, "", location.pathname);   // the confirm token is used up; don't keep it in history
-  $("#c-text").textContent = `Done: ${r.email} gets ASPA alerts for ${asnListText(r.asns)}, ` +
+  $("#c-text").textContent = `Done: ${r.email} gets ${kindsText(r.kinds)} for ${asnListText(r.asns)}, ` +
     (r.mode === "daily" ? "as a daily digest after 09:00 IST on days with a change." : "as soon as a change is seen.") +
     " A first email with what is open now is on its way.";
   $("#c-go").hidden = true;
   const a = document.createElement("a");
   a.href = `/alerts/manage/#t=${encodeURIComponent(r.manage)}`;
-  a.textContent = "Change ASes or unsubscribe";
+  a.textContent = "Change ASes, alert kinds or unsubscribe";
   $("#c-msg").replaceWith(a);
 });

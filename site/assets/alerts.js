@@ -5,7 +5,7 @@ import { IX_TAG, fillIx } from "./ixrs.js";
 import { formatIST } from "./timefmt.js";
 import { RIRS } from "./hygienedata.js";
 import { KINDS, REASONS, asnListText, durationText, eventCounts, feedPath, filterEvents, hoursBetween, openCounts, parseAsn,
-  parseAsnList } from "./alertsdata.js";
+  parseAsnList, pickKinds } from "./alertsdata.js";
 import { alertsConfig, call, turnstile } from "./alertsapi.js";
 import { attachAsnSuggest } from "./asnsuggest.js";
 
@@ -146,10 +146,12 @@ async function setupEmail() {
     const { asns, bad } = parseAsnList($("#e-asns").value);
     if (bad.length) return msg(`Not an AS number: ${bad.join(", ")}`, "err");
     if (!asns.length || asns.length > 20) return msg("Give 1 to 20 AS numbers.", "err");
+    const kinds = pickKinds([...form.querySelectorAll('input[name="kind"]:checked')].map((c) => c.value));
+    if (!kinds.length) return msg("Choose ASPA alerts, ROV alerts or both.", "err");
     if (cfg.turnstile_sitekey && !widget?.token()) return msg("Please wait for the bot check to finish, then press Subscribe again.", "err");
     $("#e-submit").disabled = true;
     msg("Sending…", "");
-    const r = await call("/api/subscribe", { email: $("#e-email").value.trim(), asns,
+    const r = await call("/api/subscribe", { email: $("#e-email").value.trim(), asns, kinds,
       mode: form.querySelector('input[name="mode"]:checked').value, turnstile: widget?.token() || "" });
     $("#e-submit").disabled = false;
     widget?.reset();
