@@ -132,7 +132,7 @@ def build_alerts(args) -> bool:
         doc = alerts.suggest_doc(asns, names, now_ist())
         (data / "alerts" / "asns.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
         print(f"alerts: AS suggestions for {len(doc['asns'])} ASes")
-    return alerts.build(args.validation, data / "validation", args.out, names, ixrs, asns)
+    return alerts.build(args.validation, data / "validation", args.out, names, ixrs, asns, rov.load_alerts(args.rov))
 
 
 def main(argv=None) -> int:

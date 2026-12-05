@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { durationText, eventCounts, feedPath, filterEvents, hoursBetween, kindsText, openCounts, parseAsn, pickKinds }
+import { durationText, eventCounts, feedPath, filterEvents, hoursBetween, kindsText, mergeEvents, openCounts, parseAsn,
+  pickKinds, rovOpenCounts }
   from "../../site/assets/alertsdata.js";
 
 const events = [
@@ -57,4 +58,25 @@ test("kindsText names the chosen kinds, ASPA when none is known", () => {
   assert.equal(kindsText(["rov"]), "ROV alerts");
   assert.equal(kindsText(["aspa"]), "ASPA alerts");
   assert.equal(kindsText(undefined), "ASPA alerts");
+});
+
+test("ASPA and ROV events merged, newest first, filtered by type and any AS concerned", () => {
+  const rov = [{ type: "opened", at: "2026-12-05T18:21:46+05:30", kind: "invalid", prefix: "192.0.2.0/24", origin: 64500,
+    asns: [64500, 7642], rir: "apnic" }];
+  const all = mergeEvents(events, rov);
+  assert.equal(all[0].source, "rov");
+  assert.equal(all.length, events.length + 1);
+  assert.deepEqual(filterEvents(all, { source: "rov" }).map((e) => e.prefix), ["192.0.2.0/24"]);
+  assert.equal(filterEvents(all, { source: "aspa" }).length, events.length);
+  assert.equal(filterEvents(all, { asn: 64500 }).length, 1);
+  assert.equal(filterEvents(all, { asn: 7642, source: "rov" }).length, 1); // the ROA's AS
+  assert.equal(eventCounts(filterEvents(all, { source: "rov" })).customers, 1);
+  assert.equal(filterEvents(events, { source: "aspa" }).length, events.length); // untagged = ASPA
+});
+
+test("rovOpenCounts per registry", () => {
+  const by = { apnic: { open: 5, asns: 3 }, arin: { open: 2, asns: 1 } };
+  assert.deepEqual(rovOpenCounts(by, "apnic"), { open: 5, asns: 3 });
+  assert.deepEqual(rovOpenCounts(by, "all"), { open: 7, asns: 4 });
+  assert.deepEqual(rovOpenCounts(null, "apnic"), { open: 0, asns: 0 });
 });

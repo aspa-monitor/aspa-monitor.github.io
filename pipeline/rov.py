@@ -11,6 +11,9 @@ validator (rpki-aspa-data), each hour. This module only reshapes its files for t
         loose_fields: [...], loose: [[ta, cc, status, n, with_aspa], ...]   (loose ROAs counted per first trust
                                   anchor, AS country and status),
         alerts_fields: [...], alerts: [[kind, rir, n], ...]   (open ROV alerts per kind and origin registry)}
+    data/rov/alerts.json = {schema_version, source, built, generated_at, as_of, seeded_at, feeds_total, rules, run,
+        counts, open_by_rir: {rir: {open, asns, by_kind}}, events: [...]}   (rov-validation's events of the last
+        days, without feed names; for the /alerts/ page)
     data/rov/asn/<asn % 100>.json = {"<asn>": {
         "loose": [[prefix, max_length, status, exposed_share, exposed_blocks, [exposed prefix, ...], aspa, [ta, ...]], ...],
         "alerts": [[kind, prefix, origin, reason, holder_check, feeds, since], ...]}}   (open alerts the AS is in)
@@ -109,6 +112,45 @@ def summary_doc(manifest: dict, invalids: dict, loose: dict, alerts: dict) -> di
     }
 
 
+def check_alerts(alerts: dict) -> dict:
+    """rov_alerts.json, checked enough for the /alerts/ page and the Atom feeds."""
+    _check(alerts.get("schema_version") in SUPPORTED_SCHEMA, f"rov_alerts schema_version {alerts.get('schema_version')!r}")
+    for r in alerts["open"] + alerts["events"]:
+        _check(r.get("kind") in KINDS and isinstance(r.get("origin"), int) and isinstance(r.get("prefix"), str),
+               f"bad ROV finding {str(r)[:120]}")
+    for e in alerts["events"]:
+        _check(e.get("type") in ("opened", "cleared") and bool(e.get("id")) and bool(e.get("at")), f"bad ROV event {str(e)[:120]}")
+    return alerts
+
+
+def load_alerts(work: Path | None) -> dict | None:
+    """The checked rov_alerts.json of a download, or None (with a warning) when missing or wrong."""
+    try:
+        if not work or not (work / "rov_alerts.json").exists():
+            raise FileNotFoundError("no download")
+        return check_alerts(json.loads((work / "rov_alerts.json").read_text()))
+    except (ValueError, KeyError, TypeError, OSError) as e:
+        print(f"warning: rov-validation alerts unusable ({e}); /alerts/ shows ASPA alerts only")
+        return None
+
+
+def alerts_doc(alerts: dict) -> dict:
+    """The /alerts/ page's ROV part: events (feed names dropped) and open counts per origin registry."""
+    by_rir = {}
+    for r in alerts["open"]:
+        b = by_rir.setdefault(r.get("rir") or "unknown", {"open": 0, "asns": set(), "by_kind": {}})
+        b["open"] += 1
+        b["asns"].update(a for a in (r.get("asns") or [r["origin"]]) if isinstance(a, int) and a > 0)
+        b["by_kind"][r["kind"]] = b["by_kind"].get(r["kind"], 0) + 1
+    keep = ("generated_at", "as_of", "seeded_at", "feeds_total", "rules", "counts")
+    run = alerts.get("run") or {}
+    return {"schema_version": 1, "source": RELEASE_BASE + "rov_alerts.json", "built": now_ist(),
+            **{k: alerts.get(k) for k in keep},
+            "run": {k: run.get(k) for k in ("feeds_changed", "rpki_unstable", "unusual")},
+            "open_by_rir": {k: {**v, "asns": len(v["asns"])} for k, v in sorted(by_rir.items())},
+            "events": [{k: v for k, v in e.items() if k != "feed_names"} for e in alerts["events"]]}
+
+
 def asn_docs(loose: dict, alerts: dict) -> dict:
     """{bucket: {"<asn>": {"loose": [...], "alerts": [...]}}}: each AS's loose ROAs and the open alerts it is in."""
     buckets = {}
@@ -139,15 +181,17 @@ def build(work: Path, out: Path) -> bool:
         invalids = json.loads(gzip.decompress((work / "rov_invalids.json.gz").read_bytes()))
         loose = json.loads(gzip.decompress((work / "loose_roas.json.gz").read_bytes()))
         alerts = json.loads((work / "rov_alerts.json").read_text())
-        summary = summary_doc(manifest, invalids, loose, alerts)
+        summary = summary_doc(manifest, invalids, loose, check_alerts(alerts))
         buckets = asn_docs(loose, alerts)
-    except (ValueError, KeyError, OSError) as e:
+    except (ValueError, KeyError, TypeError, OSError) as e:
         print(f"warning: rov-validation data unusable ({e}); /rov/ will say the data is not available")
         return False
     (out / "asn").mkdir(parents=True, exist_ok=True)
     dump = lambda doc: json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()
     total = len(data := dump(summary))
     (out / "summary.json").write_bytes(data)
+    total += len(data := dump(alerts_doc(alerts)))
+    (out / "alerts.json").write_bytes(data)
     for i in range(BUCKETS):
         total += len(data := dump(buckets.get(i, {})))
         (out / "asn" / f"{i}.json").write_bytes(data)

@@ -1,15 +1,18 @@
-// ASPA alerts page: opened / cleared "provider seen, not in the ASPA" findings from aspa-validation
-// (data/validation/alerts.json), and the Atom feeds to follow them (/alerts/feed.xml, /alerts/AS<n>.xml).
+// Alerts page: opened / cleared "provider seen, not in the ASPA" findings from aspa-validation
+// (data/validation/alerts.json), ROV findings from rov-validation (data/rov/alerts.json: RPKI Invalid routes, lost
+// ROAs, possible forged-origin hijacks), and the Atom feeds to follow them (/alerts/feed.xml, /alerts/AS<n>.xml).
 import { fillNames } from "./asnames.js";
 import { IX_TAG, fillIx } from "./ixrs.js";
 import { formatIST } from "./timefmt.js";
 import { RIRS } from "./hygienedata.js";
-import { KINDS, REASONS, asnListText, durationText, eventCounts, feedPath, filterEvents, hoursBetween, openCounts, parseAsn,
-  parseAsnList, pickKinds } from "./alertsdata.js";
+import { KINDS, REASONS, ROV_REASONS, ROV_TOPIC, SOURCES, asnListText, durationText, eventCounts, feedPath, filterEvents,
+  hoursBetween, mergeEvents, openCounts, parseAsn, parseAsnList, pickKinds, rovOpenCounts } from "./alertsdata.js";
+import { HOLDER_TEXT, REASONS as ROV_WHY, roaText, shardOf } from "./rovdata.js";
 import { alertsConfig, call, turnstile } from "./alertsapi.js";
 import { attachAsnSuggest } from "./asnsuggest.js";
 
 const DATA = "/data/validation/alerts.json";
+const ROV_DATA = "/data/rov/alerts.json";
 const LATE_HOURS = 3;
 const PAGE = 20;
 const $ = (s) => document.querySelector(s);
@@ -22,7 +25,7 @@ const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="a
 const evTag = (e) => (e ? `<span class="ev ${esc(e)}" title="evidence: share of our feeds that saw the hop">${esc(e)}</span>` : "");
 
 // Same remembered registry as /hygiene/ (APNIC by default).
-const state = { doc: null, rir: "apnic", kind: "all", asn: null, page: 0 };
+const state = { doc: null, rov: null, events: [], rir: "apnic", kind: "all", source: "all", asn: null, page: 0 };
 try { state.rir = localStorage.getItem("hygieneRir") || "apnic"; } catch { /* storage blocked */ }
 
 async function getJson(url) {
@@ -37,20 +40,33 @@ function renderStatus() {
   s.className = late ? "banner stale" : "banner";
   s.innerHTML = `Routing data as of <strong>${esc(ist(d.as_of))}</strong>, ${int(d.feeds_total)} feeds. ` +
     `Alerts kept for ${int(d.rules.keep_days)} days` + (d.seeded_at ? `, since ${esc(ist(d.seeded_at).slice(0, 10))}` : "") + "." +
-    (d.run?.feeds_changed ? " Our feed list changed in the last run, so no new alerts opened in it." : "") +
+    (state.rov ? ` ROV: RPKI data checked against routes as of ${esc(ist(state.rov.as_of))}.` : " ROV alerts are not available right now.") +
+    (d.run?.feeds_changed || state.rov?.run?.feeds_changed ? " Our feed list changed in the last run, so no new alerts opened in it." : "") +
     (d.run?.unusual ? " The last run had more changes than usual; some wait for the next run." : "") +
     (late ? " The hourly update seems to be late." : "");
 }
 
+// How far back the event list goes: ASPA and ROV keep their events for different numbers of days.
+function keptText() {
+  const a = state.doc.rules.keep_days, r = state.rov?.rules?.keep_days;
+  if (state.source === "rov" && r) return `last ${r} days`;
+  if (state.source === "aspa" || !r || r === a) return `last ${a} days`;
+  return `last ${a} days (ASPA), ${r} days (ROV)`;
+}
+
 function renderTiles() {
-  const d = state.doc, ev = eventCounts(filterEvents(d.events, { rir: state.rir }));
-  const op = openCounts(d.open, state.rir);
+  const d = state.doc, ev = eventCounts(filterEvents(state.events, { rir: state.rir, source: state.source }));
+  const op = openCounts(d.open, state.rir), rop = rovOpenCounts(state.rov?.open_by_rir, state.rir);
+  const aspaOn = state.source !== "rov", rovOn = state.source !== "aspa" && state.rov;
+  const open = (aspaOn ? op.open : 0) + (rovOn ? rop.open : 0);
+  const openSub = [aspaOn ? `${int(op.open)} ASPA (${int(op.customers)} ASes)` : "", rovOn ? `${int(rop.open)} ROV` : ""]
+    .filter(Boolean).join(", ");
   const tile = (v, l, s) => `<div class="tile"><div class="tile-value">${esc(v)}</div><div class="tile-label">${esc(l)}</div>` +
     `<div class="tile-sub muted small">${esc(s)}</div></div>`;
   $("#alerts-tiles").innerHTML = [
-    tile(int(op.open), "Open now", `${int(op.customers)} ASes, ${RIR_NAME[state.rir]}`),
-    tile(int(ev.opened), "Opened", `last ${d.rules.keep_days} days`),
-    tile(int(ev.cleared), "Cleared", `last ${d.rules.keep_days} days`),
+    tile(int(open), "Open now", `${openSub}; ${RIR_NAME[state.rir]}`),
+    tile(int(ev.opened), "Opened", keptText()),
+    tile(int(ev.cleared), "Cleared", keptText()),
   ].join("");
 }
 
@@ -58,6 +74,8 @@ function renderControls() {
   $("#alerts-controls").innerHTML =
     `<label class="pairs-pick"><span class="muted small">Registry of the AS</span><select id="a-rir">${RIRS.map(([k, t]) =>
       `<option value="${k}"${k === state.rir ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+     <label class="pairs-pick"><span class="muted small">Type</span><select id="a-source">${SOURCES.map(([k, t]) =>
+      `<option value="${k}"${k === state.source ? " selected" : ""}>${t}</option>`).join("")}</select></label>
      <label class="pairs-pick"><span class="muted small">Show</span><select id="a-kind">${KINDS.map(([k, t]) =>
       `<option value="${k}"${k === state.kind ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
   $("#a-rir").addEventListener("change", (e) => {
@@ -66,28 +84,59 @@ function renderControls() {
     renderTiles(); renderEvents();
   });
   $("#a-kind").addEventListener("change", (e) => { state.kind = e.target.value; state.page = 0; renderEvents(); });
+  $("#a-source").addEventListener("change", (e) => { state.source = e.target.value; state.page = 0; renderTiles(); renderEvents(); });
+}
+
+const srcTag = (src) => `<span class="tag" title="${src === "rov" ? "RPKI route origin validation" : "ASPA: providers missing from the ASPA"}">${src === "rov" ? "ROV" : "ASPA"}</span>`;
+const prefixLink = (p) => `<a href="/lookup/?q=${encodeURIComponent(p)}">${esc(p)}</a>`;
+
+function rovRow(e) {
+  let what;
+  if (e.type === "cleared") {
+    what = `<span class="alert-kind cleared">Cleared</span> ${prefixLink(e.prefix)} (${esc(ROV_TOPIC[e.kind] || e.kind)}): ` +
+      `${esc(ROV_REASONS[e.reason] || e.reason)} <span class="muted small">(open ${esc(durationText(hoursBetween(e.since, e.at)))})</span>`;
+  } else if (e.kind === "lost") {
+    what = `<span class="alert-kind opened">Opened</span> ${prefixLink(e.prefix)} lost its ROA <span class="muted small">(was Valid, now NotFound)</span>`;
+  } else if (e.kind === "forged") {
+    const ups = (e.unknown_upstreams?.length ? e.unknown_upstreams : e.upstreams || []);
+    what = `<span class="alert-kind opened">Opened</span> possible forged-origin hijack of ${prefixLink(e.prefix)}` +
+      ` <span class="muted small">Valid only by maxLength${e.vrps?.[0] ? ` (${esc(roaText(e.vrps[0][1], e.vrps[0][2]))})` : ""}` +
+      `${ups.length ? `, via an unknown upstream: ` : ""}</span>${ups.slice(0, 2).map(asChip).join(" ")}`;
+  } else {
+    const roas = (e.vrps || []).filter((v) => v[0] !== e.origin).map((v) => v[0]);
+    what = `<span class="alert-kind opened">Opened</span> ${prefixLink(e.prefix)} RPKI Invalid ` +
+      `<span class="h-group warn" title="${esc(ROV_WHY[e.reason]?.text || "")}">${esc(ROV_WHY[e.reason]?.name || e.reason)}</span>` +
+      (e.as0 ? ' <span class="muted small">(AS0 ROA: should not be routed)</span>'
+        : roas.length ? ` <span class="muted small">ROA names</span> ${[...new Set(roas)].slice(0, 2).map(asChip).join(" ")}` : "") +
+      (HOLDER_TEXT[e.holder_check] ? `<div class="muted small">${esc(HOLDER_TEXT[e.holder_check][0].toUpperCase() + HOLDER_TEXT[e.holder_check].slice(1))}</div>` : "");
+  }
+  return `<tr><td data-label="When">${esc(ist(e.at))}</td><td data-label="AS">${asChip(e.origin)}</td>
+    <td data-label="Alert"><div>${srcTag("rov")} ${what}</div></td>
+    <td data-label="Feeds"><span class="muted small">${int(e.feeds)}/${int(e.feeds_total)} feeds</span></td>
+    <td data-label=""><a href="/rov/#asn=${esc(e.origin)}">Check</a></td></tr>`;
 }
 
 function eventRow(e) {
+  if (e.source === "rov") return rovRow(e);
   const what = e.type === "opened"
     ? `<span class="alert-kind opened">Opened</span> provider ${asChip(e.provider)} seen, not in the ASPA` +
       (e.as0 ? ' <span class="muted small" title="An AS0-only ASPA says the AS has no providers at all">(ASPA is AS0 only)</span>' : "")
     : `<span class="alert-kind cleared">Cleared</span> ${asChip(e.provider)}: ${esc(REASONS[e.reason] || e.reason)}` +
       ` <span class="muted small">(open ${esc(durationText(hoursBetween(e.since, e.at)))})</span>`;
   return `<tr><td data-label="When">${esc(ist(e.at))}</td><td data-label="AS">${asChip(e.customer)}</td>
-    <td data-label="Alert">${what}</td>
+    <td data-label="Alert"><div>${srcTag("aspa")} ${what}</div></td>
     <td data-label="Feeds">${evTag(e.evidence)} <span class="muted small">${int(e.feeds)}/${int(e.feeds_total)} feeds, ${pct(e.share)} of routes</span></td>
     <td data-label=""><a href="/hygiene/#asn=${esc(e.customer)}">Check</a></td></tr>`;
 }
 
 function renderEvents() {
-  const rows = filterEvents(state.doc.events, { rir: state.rir, kind: state.kind, asn: state.asn });
+  const rows = filterEvents(state.events, { rir: state.rir, kind: state.kind, asn: state.asn, source: state.source });
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   state.page = Math.min(state.page, pages - 1);
   const shown = rows.slice(state.page * PAGE, (state.page + 1) * PAGE);
   const box = $("#alerts-events");
   if (!rows.length) {
-    box.innerHTML = `<p class="muted">No alerts${state.asn ? ` for AS${esc(state.asn)}` : ""} in the last ${esc(state.doc.rules.keep_days)} days` +
+    box.innerHTML = `<p class="muted">No ${state.source === "all" ? "" : `${state.source.toUpperCase()} `}alerts${state.asn ? ` for AS${esc(state.asn)}` : ""} in the ${esc(keptText())}` +
       `${state.rir !== "all" ? ` in ${esc(RIR_NAME[state.rir])}` : ""}.</p>`;
     return;
   }
@@ -114,16 +163,24 @@ async function renderFeedBox() {
   let exists = false;
   try { exists = (await fetch(feedPath(state.asn), { method: "HEAD" })).ok; } catch { /* offline */ }
   const open = (state.doc?.open || []).filter((r) => r.customer === state.asn);
-  const openList = !state.doc ? "" : open.length
-    ? `<p>Open now for AS${esc(state.asn)}: ${open.map((r) => `provider ${asChip(r.provider)} ${evTag(r.evidence)}` +
+  let rovOpen = [];
+  if (state.rov) {
+    try { rovOpen = (await getJson(`/data/rov/asn/${shardOf(state.asn)}.json`))[String(state.asn)]?.alerts || []; } catch { /* offline */ }
+  }
+  const ROV_SHOWN = 10;
+  const rovList = rovOpen.length ? `<p>Open ROV findings for AS${esc(state.asn)} (${int(rovOpen.length)}): ${rovOpen.slice(0, ROV_SHOWN).map((r) =>
+    `${prefixLink(r[1])} from AS${esc(r[2])} <span class="muted small">(${esc(r[0] === "invalid" ? `RPKI Invalid, ${ROV_WHY[r[3]]?.name || r[3]}`
+      : ROV_TOPIC[r[0]] || r[0])})</span>`).join("; ")}${rovOpen.length > ROV_SHOWN ? `; <a href="/rov/#asn=${esc(state.asn)}">all on the ROV page</a>` : ""}</p>` : "";
+  const openList = !state.doc ? "" : (open.length
+    ? `<p>Open ASPA findings for AS${esc(state.asn)}: ${open.map((r) => `provider ${asChip(r.provider)} ${evTag(r.evidence)}` +
         ` <span class="muted small">since ${esc(ist(r.since).slice(0, 10))}${r.fading ? ", now weak evidence" : ""}${r.as0 ? ", ASPA is AS0 only" : ""}</span>`).join("; ")}</p>`
-    : `<p class="muted small">No open findings for AS${esc(state.asn)} now.</p>`;
+    : "") + rovList || `<p class="muted small">No open findings for AS${esc(state.asn)} now.</p>`;
   out.innerHTML = exists
     ? `<p>Feed for ${asChip(state.asn)}: <a href="${esc(url)}"><code>${esc(url)}</code></a>
        <button type="button" id="a-copy">Copy link</button></p>${openList}
        <p class="muted small">The feed lists this AS's alerts and its findings that are open now, dated when they opened.</p>`
-    : `<p>${asChip(state.asn)} has no feed: there is no published ASPA for it, so there is nothing to alert about.
-       The all-ASes feed is <a href="/alerts/feed.xml"><code>${esc(new URL("/alerts/feed.xml", location.origin).href)}</code></a>.</p>`;
+    : `<p>${asChip(state.asn)} has no feed yet: it has no published ASPA and no ROV finding in our data.
+       Email alerts (above) cover it from the moment something happens. The all-ASes feed is <a href="/alerts/feed.xml"><code>${esc(new URL("/alerts/feed.xml", location.origin).href)}</code></a>.</p>`;
   $("#a-copy")?.addEventListener("click", async (e) => {
     try { await navigator.clipboard.writeText(url); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy failed"; }
   });
@@ -189,8 +246,12 @@ async function main() {
   });
   renderFeedBox();
   setupEmail();
+  const rov = getJson(ROV_DATA).catch(() => null);
   try {
     state.doc = await getJson(DATA);
+    state.rov = await rov;
+    if (state.rov && (state.rov.schema_version !== 1 || !Array.isArray(state.rov.events))) state.rov = null;
+    state.events = mergeEvents(state.doc.events, state.rov?.events);
   } catch {
     $("#alerts-status").className = "banner stale";
     $("#alerts-status").textContent = "The alerts data is not available right now. Please try again later.";

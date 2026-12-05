@@ -87,6 +87,45 @@ class TestAlerts(unittest.TestCase):
             self.assertFalse((d / "data").exists())
 
 
+ROV_OPENED = {"id": "invalid|192.0.2.0/24|64500|opened|202612051745", "type": "opened", "at": "2026-12-05T18:21:46+05:30",
+              "as_of": "2026-12-05T17:45:00+05:30", "kind": "invalid", "prefix": "192.0.2.0/24", "origin": 64500,
+              "asns": [64500, 7642], "reason": "asn", "vrps": [[7642, "192.0.2.0/23", 24]], "as0": False, "feeds": 9,
+              "feeds_total": 19, "upstreams": [174], "rir": "apnic", "cc": "IN", "holder_check": "different_holder"}
+ROV = {"schema_version": 1, "feeds_total": 19, "events": [ROV_OPENED], "open": [
+    {**{k: v for k, v in ROV_OPENED.items() if k not in ("id", "type", "at", "as_of")}, "since": ROV_OPENED["at"]},
+    {"kind": "lost", "prefix": "198.51.100.0/24", "origin": 4492, "asns": [4492], "feeds": 17, "rir": "ripencc",
+     "since": "2026-12-05T13:25:40+05:30"}]}
+
+
+class TestRovInFeeds(unittest.TestCase):
+    def test_rov_events_and_open_findings(self):
+        files = alerts.feeds(DOC, {7642, 4492}, NAMES, {}, ROV)
+        self.assertIn("AS64500.xml", files)   # an AS with a ROV finding gets a feed, ASPA or not
+        for xml in files.values():
+            ET.fromstring(xml)
+        all_ = ET.fromstring(files["feed.xml"])
+        self.assertEqual(all_.find(A + "title").text, "ASPA Monitor: ASPA and ROV alerts (all ASes)")
+        first = next(all_.iter(A + "entry"))   # newest first: the ROV event
+        self.assertEqual(first.find(A + "title").text, "192.0.2.0/24 from AS64500 is RPKI Invalid (wrong AS)")
+        self.assertEqual(first.find(A + "id").text, f"{alerts.TAG}rov/{ROV_OPENED['id']}")
+        body = first.find(A + "content").text
+        self.assertIn("different organisation", body)
+        self.assertIn("/rov/#asn=64500", body)
+        self.assertNotIn("hijack", body.split("registry data")[0].lower())
+        # the ROA holder's feed has it too, seen from that AS; the open copy is not repeated
+        mine = [e.find(A + "title").text for e in ET.fromstring(files["AS7642.xml"]).iter(A + "entry")]
+        self.assertIn("AS7642: 192.0.2.0/24 from AS64500 is RPKI Invalid (wrong AS)", mine)
+        self.assertEqual(sum("192.0.2.0/24" in t for t in mine), 1)
+        # an open finding from before the events window
+        lost = [e for e in ET.fromstring(files["AS4492.xml"]).iter(A + "entry") if "lost its ROA" in e.find(A + "title").text]
+        self.assertEqual(len(lost), 1)
+        self.assertIn("Open since 2026-12-05 13:25 IST", lost[0].find(A + "content").text)
+
+    def test_no_rov_keeps_aspa_titles(self):
+        f = ET.fromstring(alerts.feeds(DOC, {64500}, {}, {}, None)["AS64500.xml"])
+        self.assertEqual(f.find(A + "title").text, "ASPA Monitor: ASPA alerts for AS64500")
+
+
 class TestAlertsConfig(unittest.TestCase):
     def test_on_only_for_an_https_url(self):
         from pipeline.build_site import write_alerts_config

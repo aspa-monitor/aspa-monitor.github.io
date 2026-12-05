@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ASPA alerts · ASPA Monitor</title>
+  <title>ASPA and ROV alerts · ASPA Monitor</title>
   <meta name="theme-color" content="#4f46e5">
-  <meta name="description" content="ASPA alerts: when this portal's RIPE RIS and RouteViews feeds see an upstream that CAIDA labels a provider but the AS's ASPA does not list it, and when that clears. Atom feeds for every AS with an ASPA. Developed by Gaurav Kansal.">
+  <meta name="description" content="ASPA and ROV alerts from this portal's RIPE RIS and RouteViews feeds: an upstream that CAIDA labels a provider missing from the AS's ASPA, RPKI Invalid routes, lost ROAs and possible forged-origin hijacks, and when they clear. Atom feeds per AS. Developed by Gaurav Kansal.">
   <link rel="canonical" href="{{PORTAL_URL}}/alerts/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ASPA Monitor">
-  <meta property="og:title" content="ASPA alerts · ASPA Monitor">
-  <meta property="og:description" content="ASPA alerts: when this portal's RIPE RIS and RouteViews feeds see an upstream that CAIDA labels a provider but the AS's ASPA does not list it, and when that clears. Atom feeds for every AS with an ASPA. Developed by Gaurav Kansal.">
+  <meta property="og:title" content="ASPA and ROV alerts · ASPA Monitor">
+  <meta property="og:description" content="ASPA and ROV alerts from this portal's RIPE RIS and RouteViews feeds: an upstream that CAIDA labels a provider missing from the AS's ASPA, RPKI Invalid routes, lost ROAs and possible forged-origin hijacks, and when they clear. Atom feeds per AS. Developed by Gaurav Kansal.">
   <meta property="og:url" content="{{PORTAL_URL}}/alerts/">
   <meta name="twitter:card" content="summary">
   <meta property="og:image" content="{{PORTAL_URL}}/assets/logo-512.png">
@@ -32,12 +32,13 @@
     <nav><a href="/lookup/">Prefix lookup</a><a href="/aspa/">ASPA</a><a href="/hygiene/">Hygiene</a><a href="/rov/">ROV</a><a href="/alerts/" aria-current="page">Alerts</a></nav>
   </header>
   <main>
-    <h1>ASPA alerts</h1>
+    <h1>ASPA and ROV alerts</h1>
     <p id="alerts-status" class="banner">Loading…</p>
     <p class="muted small">An alert opens when this portal's feeds see an upstream of an AS that CAIDA labels a provider,
       and the AS's ASPA does not list it. Routes from that AS through that provider are then ASPA Invalid wherever ASPA
-      is enforced. It clears when the provider is added to the ASPA, or the link is no longer seen. This describes
-      routing data, not intent.</p>
+      is enforced. It clears when the provider is added to the ASPA, or the link is no longer seen. A ROV alert opens
+      when a route is RPKI Invalid, when a route loses its ROA, or when a new route is Valid only by a ROA's maxLength
+      through an unknown upstream (a possible forged-origin hijack). This describes routing data, not intent.</p>
 
     <section id="email-section">
       <h2>Get alerts by email</h2>
@@ -80,7 +81,8 @@
       <div id="alerts-tiles" class="tiles" aria-live="polite"></div>
       <div id="alerts-events"></div>
       <p class="muted small">The findings open now (including ones that were already open when alerts started) are on the
-        <a href="/hygiene/">Hygiene</a> page, under "Observed providers not in the ASPA".</p>
+        <a href="/hygiene/">Hygiene</a> page, under "Observed providers not in the ASPA", and on the <a href="/rov/">ROV</a>
+        page, under "Invalid routes".</p>
     </section>
 
     <section>
@@ -90,8 +92,8 @@
         <button type="submit">Show</button>
       </form>
       <div id="alerts-feed" aria-live="polite"></div>
-      <p class="muted small">Every AS with an ASPA has an Atom feed at <code>/alerts/AS&lt;number&gt;.xml</code>, for a
-        feed reader or a feed-to-email service. The feeds keep no list of who reads them.</p>
+      <p class="muted small">Every AS with an ASPA or a ROV finding has an Atom feed at <code>/alerts/AS&lt;number&gt;.xml</code>,
+        for a feed reader or a feed-to-email service. The feeds keep no list of who reads them.</p>
     </section>
 
     <section class="h-method">
@@ -104,6 +106,13 @@
         seen at all, CAIDA no longer labels it a provider, or the ASPA is no longer published. A hop that drops to weak
         evidence stays open. Each finding gives one alert when it opens and one when it clears.
         While findings stay open, email subscribers also get a short summary of them every Monday after 09:00 IST.</p>
+      <p><strong>ROV alerts</strong> come from this project's hourly route origin validation (<a href="/rov/">ROV page</a>).
+        <em>RPKI Invalid</em>: a ROA covers the route but does not allow it (wrong AS, or too specific); it concerns the
+        origin and every AS the covering ROAs name. <em>Lost ROA</em>: the route was Valid and is now NotFound.
+        <em>Possible forged-origin hijack</em>: a new route Valid only by a ROA's maxLength, sent to an AS that is not a
+        known neighbour of the origin. Each opens after two hourly runs in a row and clears after two runs without it
+        (withdrawn, now Valid, ROA back, or the upstream became known). A run where a registry's RPKI data dropped
+        sharply opens no ROV alerts. ROV alerts started with the Invalid routes of that hour loaded without alerts.</p>
       <p><strong>Noise control.</strong> When our list of feeds changes, the evidence of every hop shifts, so that run
         opens nothing new. At most 50 alerts open (and 50 clear) in one run; the rest wait for the next. When alerts
         started, the findings already open were loaded without alerts.</p>

@@ -24,7 +24,10 @@ LOOSE = {"schema_version": 1, "loose_roas": [
 ALERTS = {"schema_version": 1, "counts": {"open_by_kind": {"invalid": 1, "lost": 1}}, "open": [
     {"kind": "invalid", "prefix": "192.0.2.0/24", "origin": 64500, "asns": [64500, 64501], "feeds": 2, "rir": "apnic",
      "since": AS_OF, "reason": "asn", "holder_check": "different_holder"},
-    {"kind": "lost", "prefix": "198.18.0.0/15", "origin": 64700, "asns": [64700], "feeds": 3, "rir": "arin", "since": AS_OF}]}
+    {"kind": "lost", "prefix": "198.18.0.0/15", "origin": 64700, "asns": [64700], "feeds": 3, "rir": "arin", "since": AS_OF}],
+    "events": [{"id": "invalid|192.0.2.0/24|64500|opened|202612051745", "type": "opened", "at": AS_OF, "kind": "invalid",
+                "prefix": "192.0.2.0/24", "origin": 64500, "asns": [64500, 64501], "feeds": 2, "feeds_total": 3,
+                "feed_names": ["f0", "f2"], "rir": "apnic", "reason": "asn"}]}
 
 
 class RovTest(unittest.TestCase):
@@ -51,6 +54,17 @@ class RovTest(unittest.TestCase):
         self.assertEqual([x[0] for x in a["alerts"]], ["invalid"])  # the VRP holder gets the invalid alert too
         self.assertEqual(b[0]["64700"]["alerts"][0][0], "lost")
 
+    def test_alerts_doc(self):
+        d = rov.alerts_doc(ALERTS)
+        self.assertEqual(d["open_by_rir"]["apnic"], {"open": 1, "asns": 2, "by_kind": {"invalid": 1}})
+        self.assertNotIn("feed_names", d["events"][0])
+        with self.assertRaises(ValueError):
+            rov.check_alerts({**ALERTS, "events": [{**ALERTS["events"][0], "type": "odd"}]})
+        with tempfile.TemporaryDirectory() as t:
+            self.assertIsNone(rov.load_alerts(Path(t)))
+            (Path(t) / "rov_alerts.json").write_text(json.dumps(ALERTS))
+            self.assertEqual(len(rov.load_alerts(Path(t))["open"]), 2)
+
     def test_build_and_missing(self):
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
@@ -65,6 +79,7 @@ class RovTest(unittest.TestCase):
             self.assertTrue(rov.build(work, out))
             self.assertEqual(len(list((out / "asn").glob("*.json"))), rov.BUCKETS)
             self.assertIn("64601", json.loads((out / "asn" / "1.json").read_text()))
+            self.assertEqual(len(json.loads((out / "alerts.json").read_text())["events"]), 1)
             self.assertFalse(rov.build(None, t / "out2"))
 
 

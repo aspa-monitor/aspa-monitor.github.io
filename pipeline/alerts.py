@@ -10,7 +10,9 @@ this module only publishes it.
     alerts/feed.xml              Atom: every opened / cleared event (newest first, at most FEED_MAX)
     alerts/AS<n>.xml             Atom per AS: that AS's events, plus its findings still open from before the events
                                  window (dated when they opened). One file for every AS with an ASPA, so anyone can
-                                 subscribe before anything happens.
+                                 subscribe before anything happens, and for every AS in a ROV finding.
+ROV findings (rov-validation's rov_alerts.json, see pipeline/rov.py) go into the same feeds: in the all-ASes feed once,
+and in the feed of every AS they concern (the origin, and the ASes the covering ROAs name).
 Nothing about subscribers is stored anywhere: people subscribe in their own feed reader or feed-to-email service.
 """
 import json
@@ -31,6 +33,25 @@ REASONS = {
     "not_seen": "no longer seen as an upstream in our feeds",
     "not_provider": "CAIDA no longer labels it a provider",
     "aspa_gone": "the ASPA is no longer published",
+}
+
+
+ROV_REASONS = {
+    "withdrawn": "no longer seen in our feeds",
+    "now_valid": "now RPKI Valid",
+    "now_notfound": "no longer covered by any ROA (NotFound)",
+    "valid_again": "RPKI Valid again",
+    "now_invalid": "now RPKI Invalid (a separate alert)",
+    "not_max_length": "no longer Valid only by the ROA's maxLength",
+    "upstream_known": "its upstream is now a known neighbour",
+}
+ROV_TOPIC = {"invalid": "RPKI Invalid", "lost": "lost its ROA", "forged": "possible forged-origin hijack"}
+ROV_HOLDER = {  # rov-validation's holder_check, in the alert emails' neutral words (registry data, APNIC only so far)
+    "sibling_as": "AS{o} is registered to the same organisation as an AS this ROA names (registry data): add AS{o} to "
+                  "the ROA, or announce from the AS the ROA names.",
+    "same_holder": "AS{o} is registered to the organisation that holds this space (registry data): the ROA is probably "
+                   "outdated.",
+    "different_holder": "AS{o} is registered to a different organisation than this space (registry data): please check.",
 }
 
 
@@ -120,7 +141,80 @@ def entry_text(e: dict, names: dict, ixrs: dict) -> tuple[str, str]:
     return title, "".join(f"<p>{escape(x) if not x.startswith('<a ') else x}</p>" for x in lines)
 
 
+def _vrp(v: list) -> str:
+    asn, prefix, ml = v
+    return f"{prefix}{'' if ml is None or str(ml) == prefix.split('/')[1] else f'-{ml}'} AS{asn}"
+
+
+def rov_entry_text(e: dict, names: dict, a: int | None = None) -> tuple[str, str]:
+    """(title, html content) of one ROV event or open finding (e["type"]: opened / cleared / open), in the feed of AS
+    `a` (None: the all-ASes feed)."""
+    p, o, k = e["prefix"], e["origin"], e["kind"]
+    on = _as(o, names)
+    head = f"AS{a}: " if a is not None else ""
+    seen = f"Seen by {e.get('feeds')} of {e.get('feeds_total')} feeds"
+    vrps = [_vrp(v) for v in e.get("vrps") or []]
+    lines = []
+    if e["type"] == "cleared":
+        why = ROV_REASONS.get(e.get("reason"), e.get("reason") or "")
+        title = f"{head}Cleared: {p} from {on} ({ROV_TOPIC.get(k, k)}): {why}"
+        lines.append(f"{p} from {on} ({ROV_TOPIC.get(k, k)}, open since {_ist(e['since'])}) is {why} "
+                     f"(routing data as of {_ist(e['as_of'])}).")
+    else:
+        when = (f"Opened {_ist(e['at'])}" if e["type"] == "opened" else f"Open since {_ist(e['since'])}") + \
+            (f"; routing data as of {_ist(e['as_of'])}." if e.get("as_of") else ".")
+        if k == "lost":
+            title = f"{head}{p} from {on} lost its ROA"
+            lines.append(f"{p} from {on} was RPKI Valid in the previous check and is now NotFound: its ROA was removed "
+                         "or expired, or the repository publishing it could not be fetched. Check the ROAs for this "
+                         f"prefix at its registry. {seen}.")
+        elif k == "forged":
+            ml = (e.get("vrps") or [[None, None, None]])[0][2]
+            ups = ", ".join(_as(u, names) for u in e.get("unknown_upstreams") or e.get("upstreams") or []) or "an upstream"
+            title = f"{head}Possible forged-origin hijack of {p} (origin {on})"
+            lines.append(f"A new route {p} with origin {on} appeared. It is RPKI Valid only because the ROA "
+                         f"{vrps[0] if vrps else ''}{f' allows up to /{ml}' if ml else ''}, and AS{o} sent it to {ups}, "
+                         f"not a known neighbour. If AS{o} did not announce it, it is likely a hijack. {seen}.")
+            lines.append("To close the gap: ROAs without maxLength for the prefixes announced"
+                         + ("; the ASPA of AS{} already makes this path ASPA Invalid where ASPA is checked.".format(o)
+                            if e.get("aspa") else f", and an ASPA for AS{o}."))
+        else:
+            reason = "too specific for its ROA" if e.get("reason") == "length" else "not allowed by the ROAs covering it"
+            title = f"{head}{p} from {on} is RPKI Invalid ({'too specific' if e.get('reason') == 'length' else 'wrong AS'})"
+            lines.append(f"Our feeds see {p} announced by {on}, and it is {reason}"
+                         + (f" ({', '.join(vrps[:3])})" if vrps else "") + f". Networks that check RPKI drop it. {seen}.")
+            if e.get("as0"):
+                lines.append("An AS0 ROA covers it, saying this space should not be routed.")
+            elif e.get("reason") == "length":
+                lines.append(f"Create a ROA for {p}, or stop announcing it.")
+            if ROV_HOLDER.get(e.get("holder_check")):
+                lines.append(ROV_HOLDER[e["holder_check"]].format(o=o))
+            elif e.get("reason") == "asn" and not e.get("as0"):
+                lines.append("Possibly a hijack, or a customer or DDoS-protection provider announcing it without a ROA. "
+                             f"If the announcement is legitimate, the holder of the space should create a ROA naming AS{o}.")
+        lines.append(when)
+    link = f"{SITE}/rov/#asn={a if a is not None else o}"
+    lines.append(f'<a href="{link}">Check AS{a if a is not None else o} on ASPA Monitor</a> · <a href="{SITE}/alerts/">All alerts</a>')
+    return title, "".join(f"<p>{escape(x) if not x.startswith('<a ') else x}</p>" for x in lines)
+
+
+def _rov_entry(e: dict, names: dict) -> str:
+    a = e.get("_as")
+    title, html = rov_entry_text(e, names, a)
+    tail = f"/AS{a}" if a is not None else ""
+    if e["type"] == "open":
+        eid = f"{TAG}rov-open/{e['kind']}/{e['prefix']}/{e['origin']}/{datetime.fromisoformat(e['since']):%Y%m%d%H%M}{tail}"
+        updated = e["since"]
+    else:
+        eid, updated = f"{TAG}rov/{e['id']}{tail}", e["at"]
+    return (f"<entry><id>{escape(eid)}</id><title>{escape(title)}</title><updated>{updated}</updated>"
+            f'<link rel="alternate" type="text/html" href="{SITE}/rov/#asn={a if a is not None else e["origin"]}"/>'
+            f'<category term="{e["type"]}"/><category term="rov"/><content type="html">{escape(html)}</content></entry>')
+
+
 def _entry(e: dict, names: dict, ixrs: dict) -> str:
+    if e.get("source") == "rov":
+        return _rov_entry(e, names)
     title, html = entry_text(e, names, ixrs)
     if e["type"] == "open":
         eid = f"{TAG}open/{e['customer']}-{e['provider']}-{datetime.fromisoformat(e['since']):%Y%m%d%H%M}"
@@ -143,25 +237,50 @@ def atom(path: str, title: str, subtitle: str, entries: list[dict], updated: str
             f'<icon>{SITE}/favicon.svg</icon>{body}</feed>\n')
 
 
-def feeds(doc: dict, asns: set[int], names: dict, ixrs: dict) -> dict[str, str]:
-    """{file name: Atom XML} for the all-alerts feed and one per AS."""
+def _rov_items(rov: dict | None) -> tuple[list, list]:
+    """ROV (events, findings open from before the events window), tagged source "rov"."""
+    if not rov:
+        return [], []
+    events = [{**e, "source": "rov"} for e in rov["events"]]
+    opened = {(e["kind"], e["prefix"], e["origin"]) for e in events if e["type"] == "opened"}
+    still = [{**r, "source": "rov", "type": "open", "feeds_total": rov.get("feeds_total")} for r in rov["open"]
+             if (r["kind"], r["prefix"], r["origin"]) not in opened and r.get("since")]
+    return events, still
+
+
+def _rov_asns(e: dict) -> list[int]:
+    return sorted({a for a in (e.get("asns") or [e["origin"]]) if isinstance(a, int) and a > 0})
+
+
+def feeds(doc: dict, asns: set[int], names: dict, ixrs: dict, rov: dict | None = None) -> dict[str, str]:
+    """{file name: Atom XML} for the all-alerts feed and one per AS (ROV findings too when `rov` is given)."""
+    rov_events, rov_open = _rov_items(rov)
     events = doc["events"]
     opened_keys = {(e["customer"], e["provider"], e["at"]) for e in events if e["type"] == "opened"}
     still_open = [{**r, "type": "open", "feeds_total": doc["feeds_total"]} for r in doc["open"] if (r["customer"], r["provider"], r["since"]) not in opened_keys]
     fallback = doc.get("seeded_at") or doc["generated_at"]
     sub = ("Upstreams our route-collector feeds see that CAIDA labels providers but the AS's ASPA does not list "
            "(opened), and when that ends (cleared). Hourly, routing data from RIPE RIS and RouteViews.")
+    what = "ASPA alerts"
+    if rov:
+        what = "ASPA and ROV alerts"
+        sub += (" ROV: routes that RPKI marks Invalid, ROAs that disappear, and new routes Valid only by a ROA's "
+                "maxLength through an unknown upstream (a possible forged-origin hijack).")
     sub_all = sub + (" This feed lists only changes: it starts empty and gets an entry each time an alert opens or "
                      "clears. Each AS's own feed (/alerts/AS<number>.xml) also lists what is open now.")
-    out = {"feed.xml": atom("/alerts/feed.xml", "ASPA Monitor: ASPA alerts (all ASes)", sub_all, events[:FEED_MAX],
-                            events[0]["at"] if events else fallback, names, ixrs)}
+    every = sorted(events + rov_events, key=lambda e: e["at"], reverse=True)
+    out = {"feed.xml": atom("/alerts/feed.xml", f"ASPA Monitor: {what} (all ASes)", sub_all, every[:FEED_MAX],
+                            every[0]["at"] if every else fallback, names, ixrs)}
     by_as: dict[int, list] = {}
     for e in events + still_open:
         by_as.setdefault(e["customer"], []).append(e)
+    for e in rov_events + rov_open:
+        for a in _rov_asns(e):
+            by_as.setdefault(a, []).append({**e, "_as": a})
     for asn in sorted(asns | set(by_as)):
         es = by_as.get(asn, [])
         newest = max((e["at"] if e["type"] != "open" else e["since"] for e in es), default=fallback)
-        out[f"AS{asn}.xml"] = atom(f"/alerts/AS{asn}.xml", f"ASPA Monitor: ASPA alerts for {_as(asn, names)}", sub,
+        out[f"AS{asn}.xml"] = atom(f"/alerts/AS{asn}.xml", f"ASPA Monitor: {what} for {_as(asn, names)}", sub,
                                    es, newest, names, ixrs)
     return out
 
@@ -172,7 +291,8 @@ def suggest_doc(asns: set[int], names: dict, built: str) -> dict:
     return {"built": built, "asns": [[a, short_name(names.get(str(a)) or names.get(a))] for a in sorted(asns)]}
 
 
-def build(work: Path | None, out: Path, site_out: Path, names: dict, ixrs: dict, asns: set[int]) -> bool:
+def build(work: Path | None, out: Path, site_out: Path, names: dict, ixrs: dict, asns: set[int],
+          rov: dict | None = None) -> bool:
     """Write data/validation/alerts.json and alerts/*.xml; False (nothing written) if missing or wrong."""
     src = work / "alerts.json" if work else None
     if not src or not src.exists():
@@ -180,7 +300,7 @@ def build(work: Path | None, out: Path, site_out: Path, names: dict, ixrs: dict,
         return False
     try:
         doc = check(json.loads(src.read_text()))
-        files = feeds(doc, asns, names, ixrs)
+        files = feeds(doc, asns, names, ixrs, rov)
     except (ValueError, KeyError, TypeError) as e:
         print(f"warning: aspa-validation alerts unusable ({e}); /alerts/ will say the data is not available")
         return False
@@ -194,6 +314,7 @@ def build(work: Path | None, out: Path, site_out: Path, names: dict, ixrs: dict,
         b = xml.encode()
         (dest / name).write_bytes(b)
         total += len(b)
-    print(f"alerts: {doc['counts']['open']} open, {len(doc['events'])} events, {len(files)} feeds, "
+    print(f"alerts: {doc['counts']['open']} open, {len(doc['events'])} events"
+          + (f", ROV {len(rov['open'])} open, {len(rov['events'])} events" if rov else "") + f", {len(files)} feeds, "
           f"{total / 1e6:.1f} MB, page data {len(data) / 1e3:.0f} kB")
     return True
