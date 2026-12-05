@@ -14,6 +14,9 @@ validator (rpki-aspa-data), each hour. This module only reshapes its files for t
     data/rov/alerts.json = {schema_version, source, built, generated_at, as_of, seeded_at, feeds_total, rules, run,
         counts, open_by_rir: {rir: {open, asns, by_kind}}, events: [...]}   (rov-validation's events of the last
         days, without feed names; for the /alerts/ page)
+    data/rov/loose/<registry>.json = {schema_version, as_of, fields: [...], rows: [[asn, prefix, max_length, status,
+        exposed_share, exposed_blocks, aspa, cc], ...]}   (every loose ROA published under that trust anchor, most
+        exposed /maxLength blocks first)
     data/rov/asn/<asn % 100>.json = {"<asn>": {
         "loose": [[prefix, max_length, status, exposed_share, exposed_blocks, [exposed prefix, ...], aspa, [ta, ...]], ...],
         "alerts": [[kind, prefix, origin, reason, holder_check, feeds, since], ...]}}   (open alerts the AS is in)
@@ -43,6 +46,8 @@ KINDS = ("invalid", "lost", "forged")
 INVALID_FIELDS = ("prefix", "origin", "reason", "rir", "cc", "holder_check", "feeds", "vrps", "upstreams", "aspa")
 LOOSE_FIELDS = ("ta", "cc", "status", "n", "with_aspa")
 ALERT_FIELDS = ("kind", "rir", "n")
+LOOSE_LIST_FIELDS = ("asn", "prefix", "max_length", "status", "exposed_share", "exposed_blocks", "aspa", "cc")
+TAS = ("afrinic", "apnic", "arin", "lacnic", "ripencc")
 
 
 def download(work: Path) -> None:
@@ -110,6 +115,20 @@ def summary_doc(manifest: dict, invalids: dict, loose: dict, alerts: dict) -> di
         "loose_fields": list(LOOSE_FIELDS), "loose": [[*k, *n] for k, n in sorted(loose_n.items())],
         "alerts_fields": list(ALERT_FIELDS), "alerts": [[*k, n] for k, n in sorted(alert_n.items())],
     }
+
+
+def loose_docs(loose: dict, as_of: str | None) -> dict:
+    """{trust anchor: page doc} listing every loose ROA under it (IPv4 and IPv6 apart, most exposed blocks first)."""
+    rows = {ta: [] for ta in TAS}
+    for v in loose["loose_roas"]:
+        ta = (v.get("tas") or ["unknown"])[0]
+        if ta in rows:
+            rows[ta].append([v["asn"], v["prefix"], v.get("max_length"), v["status"],
+                             round(v.get("exposed_share") or 0, 3), v.get("exposed_blocks") or 0, 1 if v.get("aspa") else 0,
+                             v.get("cc") or "ZZ"])
+    for r in rows.values():
+        r.sort(key=lambda x: (":" in x[1], -x[5], x[1], x[0]))
+    return {ta: {"schema_version": 1, "as_of": as_of, "fields": list(LOOSE_LIST_FIELDS), "rows": r} for ta, r in rows.items()}
 
 
 def check_alerts(alerts: dict) -> dict:
@@ -183,6 +202,7 @@ def build(work: Path, out: Path) -> bool:
         alerts = json.loads((work / "rov_alerts.json").read_text())
         summary = summary_doc(manifest, invalids, loose, check_alerts(alerts))
         buckets = asn_docs(loose, alerts)
+        lists = loose_docs(loose, summary["as_of"])
     except (ValueError, KeyError, TypeError, OSError) as e:
         print(f"warning: rov-validation data unusable ({e}); /rov/ will say the data is not available")
         return False
@@ -192,6 +212,10 @@ def build(work: Path, out: Path) -> bool:
     (out / "summary.json").write_bytes(data)
     total += len(data := dump(alerts_doc(alerts)))
     (out / "alerts.json").write_bytes(data)
+    (out / "loose").mkdir(exist_ok=True)
+    for ta, doc in lists.items():
+        total += len(data := dump(doc))
+        (out / "loose" / f"{ta}.json").write_bytes(data)
     for i in range(BUCKETS):
         total += len(data := dump(buckets.get(i, {})))
         (out / "asn" / f"{i}.json").write_bytes(data)

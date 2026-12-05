@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { invalidRows, inScope, byCountry, looseCounts, stateShares, pageOf, routesOfAs, roaText, shardOf, HOLDER_TEXT, REASONS }
+import { invalidRows, inScope, byCountry, looseCounts, stateShares, pageOf, routesOfAs, roaText, shardOf, HOLDER_TEXT, REASONS,
+  looseRows, looseOrder, filterLoose, blocksText, looseFix }
   from "../../site/assets/rovdata.js";
 
 const doc = {
@@ -62,4 +63,22 @@ test("texts and helpers", () => {
   assert.equal(HOLDER_TEXT.unknown, "");
   assert.ok(!/hijack/i.test(Object.values(HOLDER_TEXT).join(" ")));
   assert.equal(REASONS.length.name, "too specific");
+});
+
+test("loose ROA lists: rows, order, filters, texts", () => {
+  const doc = { schema_version: 1, fields: ["asn", "prefix", "max_length", "status", "exposed_share", "exposed_blocks", "aspa", "cc"],
+    rows: [[64501, "203.0.113.0/24", 26, "unannounced", 1, 4, 1, "IN"], [64601, "2001:db8::/32", 48, "exposed", 0.5, 32768, 0, "BD"]] };
+  const r = looseRows(doc);
+  assert.deepEqual(r[0], { asn: 64501, prefix: "203.0.113.0/24", max_length: 26, status: "unannounced", share: 1, blocks: 4, aspa: true, cc: "IN" });
+  assert.equal(looseRows({ schema_version: 2 }), null);
+  const mixed = [r[1], { ...r[0], blocks: 2, prefix: "198.51.100.0/24" }, r[0]].sort(looseOrder);
+  assert.deepEqual(mixed.map((x) => x.prefix), ["203.0.113.0/24", "198.51.100.0/24", "2001:db8::/32"]);
+  assert.equal(filterLoose(r, { family: "6" }).length, 1);
+  assert.equal(filterLoose(r, { announced: "no" })[0].asn, 64501);
+  assert.equal(filterLoose(r, { aspa: "no" })[0].asn, 64601);
+  assert.equal(filterLoose(r, { cc: "IN", family: "6" }).length, 0);
+  assert.equal(blocksText(32768, 48), "32,768 × /48");
+  assert.equal(blocksText(2 ** 40, 64), "2^40 × /64");
+  assert.equal(looseFix(r[0]), "Nothing announced: remove the ROA, or set maxLength to /24");
+  assert.equal(looseFix(r[1]), "ROAs for the announced prefixes only, no maxLength; publish an ASPA");
 });

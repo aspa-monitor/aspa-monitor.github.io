@@ -7,8 +7,8 @@ import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { whoisButton, wireWhois } from "./whois.js";
 import { RIRS } from "./hygienedata.js";
-import { HOLDER_TEXT, REASONS, byCountry, inScope, invalidRows, looseCounts, pageOf, roaText, routesOfAs, shardOf, stateShares }
-  from "./rovdata.js";
+import { HOLDER_TEXT, REASONS, blocksText, byCountry, filterLoose, inScope, invalidRows, looseCounts, looseFix, looseOrder,
+  looseRows, pageOf, roaText, routesOfAs, shardOf, stateShares } from "./rovdata.js";
 
 const BASE = "/data/rov/";
 const LATE_HOURS = 3;
@@ -33,7 +33,9 @@ const CC_NOTE = "The country the origin AS is registered to, from the registries
   "It is not where the routes are seen: a network registered in one country can operate in others.";
 const ccLabel = (text) => `<span class="has-note" title="${esc(CC_NOTE)}">${esc(text)}</span>`;
 
-const state = { doc: null, rows: [], rir: "apnic", cc: "", reason: "", page: 0 };
+const state = { doc: null, rows: [], rir: "apnic", cc: "", reason: "", page: 0,
+  loose: { cache: {}, family: "all", announced: "all", aspa: "all", page: 0 } };
+const TAS = ["afrinic", "apnic", "arin", "lacnic", "ripencc"];
 try { state.rir = localStorage.getItem("hygieneRir") || "apnic"; } catch { /* storage blocked */ }
 
 // The page address keeps what is shown: #asn=4758, and #rir=apnic&cc=IN for a picked country.
@@ -172,6 +174,63 @@ function renderAll() {
   renderTiles(rows);
   renderCountries(rows);
   renderList(rows);
+  state.loose.page = 0;
+  renderLoose();
+}
+
+// ---------- loose ROAs of the picked registry (trust anchor) and country ----------
+
+/** Loose ROAs of a registry, or of all of them, loaded once each. */
+async function looseOf(rir) {
+  const c = state.loose.cache;
+  const one = async (ta) => {
+    if (!c[ta]) c[ta] = getJson(`${BASE}loose/${ta}.json`).then((d) => { const r = looseRows(d); if (!r) throw new Error("unexpected format"); return r; });
+    return c[ta];
+  };
+  if (rir !== "all") return one(rir);
+  if (!c.all) c.all = Promise.all(TAS.map(one)).then((l) => l.flat().sort(looseOrder));
+  return c.all;
+}
+
+async function renderLoose() {
+  const box = $("#rov-loose"), L = state.loose, want = `${state.rir}|${state.cc}`;
+  box.dataset.want = want;
+  if (!box.innerHTML) box.innerHTML = '<p class="muted">Loading…</p>';
+  let all;
+  try { all = await looseOf(state.rir); } catch (e) {
+    box.innerHTML = `<p class="error">Could not load the loose ROAs (${esc(e.message)}). Try again in a minute.</p>`;
+    return;
+  }
+  if (box.dataset.want !== want) return; // the scope changed while loading
+  const list = filterLoose(all, { cc: state.cc, family: L.family, announced: L.announced, aspa: L.aspa });
+  const pg = pageOf(list, L.page, PER_PAGE);
+  L.page = pg.page;
+  const pick = (id, label, cur, opts) => `<label class="pairs-pick"><span class="muted small">${label}</span><select id="${id}">${opts.map(([k, t]) =>
+    `<option value="${k}"${k === cur ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
+  const where = state.cc ? `ROAs published under ${esc(RIR_NAME[state.rir])} for ASes of <strong>${esc(country(state.cc))}</strong>`
+    : `ROAs published under <strong>${esc(RIR_NAME[state.rir])}</strong>, all countries`;
+  box.innerHTML = `<p class="small h-scope">Showing ${where}, as picked under By registry and country.</p>
+    <div class="h-controls">${pick("l-family", "IP", L.family, [["all", "IPv4 and IPv6"], ["4", "IPv4"], ["6", "IPv6"]])}
+      ${pick("l-ann", "AS announces in or over it", L.announced, [["all", "Either"], ["yes", "Yes"], ["no", "No"]])}
+      ${pick("l-aspa", "AS has an ASPA", L.aspa, [["all", "Either"], ["no", "No"], ["yes", "Yes"]])}</div>` +
+    (!list.length ? '<p class="muted">No loose ROAs here.</p>'
+      : `<table class="list stack"><thead><tr><th>ROA (prefix-maxLength)</th><th>AS</th><th>AS announces in or over it</th>
+        <th class="num">Exposed (share · blocks)</th><th>ASPA</th><th>Fix</th></tr></thead><tbody>${pg.items.map((r) => `<tr>
+        <td data-label="ROA"><span><a href="/lookup/?q=${encodeURIComponent(r.prefix)}">${esc(r.prefix)}</a>-${esc(r.max_length)}</span></td>
+        <td data-label="AS">${asChip(r.asn)}</td>
+        <td data-label="Announced">${r.status === "exposed" ? "yes" : '<span class="muted">no</span>'}</td>
+        <td class="num" data-label="Exposed">${pct(r.share)} · ${esc(blocksText(r.blocks, r.max_length))}</td>
+        <td data-label="ASPA">${r.aspa ? "yes" : '<span class="muted">no</span>'}</td>
+        <td data-label="Fix" class="small">${esc(looseFix(r))}</td></tr>`).join("")}</tbody></table>` +
+      (pg.pages > 1 ? `<div class="pager"><button type="button" class="pager-btn" id="l-prev"${pg.page ? "" : " disabled"}>Previous</button>
+        <span class="muted small">Page ${pg.page + 1} of ${int(pg.pages)} (${int(list.length)} loose ROAs, IPv4 first, most exposed blocks first)</span>
+        <button type="button" class="pager-btn" id="l-next"${pg.page < pg.pages - 1 ? "" : " disabled"}>Next</button></div>` : ""));
+  const on = (id, key) => $(id).addEventListener("change", (e) => { L[key] = e.target.value; L.page = 0; renderLoose(); });
+  on("#l-family", "family"); on("#l-ann", "announced"); on("#l-aspa", "aspa");
+  $("#l-prev")?.addEventListener("click", () => { L.page--; renderLoose(); });
+  $("#l-next")?.addEventListener("click", () => { L.page++; renderLoose(); });
+  fillNames(box);
+  fillIx(box);
 }
 
 // ---------- one AS ----------
@@ -200,7 +259,7 @@ async function showCard(asn) {
   const exposed = a.loose.filter((l) => l[2] === "exposed").length;
   const looseRows = a.loose.slice(0, LOOSE_SHOWN).map((l) => `<tr><td data-label="ROA">${esc(roaText(l[0], l[1]))}</td>
     <td data-label="Announced">${l[2] === "exposed" ? "yes" : '<span class="muted">no</span>'}</td>
-    <td class="num" data-label="Exposed">${pct(l[3])} · ${int(l[4])} × /${esc(l[1])}</td>
+    <td class="num" data-label="Exposed">${pct(l[3])} · ${esc(blocksText(l[4], l[1]))}</td>
     <td data-label="Examples" class="small">${(l[5] || []).slice(0, 3).map(prefixLink).join(", ") || "—"}</td></tr>`).join("");
   const section = (title, body) => `<h4>${title}</h4>${body}`;
   out.innerHTML = `<div class="h-card-box">

@@ -54,6 +54,15 @@ class RovTest(unittest.TestCase):
         self.assertEqual([x[0] for x in a["alerts"]], ["invalid"])  # the VRP holder gets the invalid alert too
         self.assertEqual(b[0]["64700"]["alerts"][0][0], "lost")
 
+    def test_loose_lists(self):
+        d = rov.loose_docs(LOOSE, AS_OF)
+        self.assertEqual(sorted(d), list(rov.TAS))
+        self.assertEqual(d["apnic"]["fields"][:4], ["asn", "prefix", "max_length", "status"])
+        # IPv4 first, then IPv6; most exposed blocks first within each
+        self.assertEqual([r[1] for r in d["apnic"]["rows"]], ["203.0.113.0/24", "2001:db8::/32"])
+        self.assertEqual(d["apnic"]["rows"][0][6:], [1, "IN"])
+        self.assertEqual(d["arin"]["rows"], [])
+
     def test_alerts_doc(self):
         d = rov.alerts_doc(ALERTS)
         self.assertEqual(d["open_by_rir"]["apnic"], {"open": 1, "asns": 2, "by_kind": {"invalid": 1}})
@@ -80,6 +89,7 @@ class RovTest(unittest.TestCase):
             self.assertEqual(len(list((out / "asn").glob("*.json"))), rov.BUCKETS)
             self.assertIn("64601", json.loads((out / "asn" / "1.json").read_text()))
             self.assertEqual(len(json.loads((out / "alerts.json").read_text())["events"]), 1)
+            self.assertEqual(len(json.loads((out / "loose" / "apnic.json").read_text())["rows"]), 2)
             self.assertFalse(rov.build(None, t / "out2"))
 
 

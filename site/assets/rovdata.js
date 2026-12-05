@@ -92,3 +92,40 @@ export function roaText(prefix, maxLength) {
 
 /** Bucket file of an AS (as pipeline/rov.py writes them). */
 export const shardOf = (asn) => Number(asn) % 100;
+
+// ---------- loose ROAs (data/rov/loose/<registry>.json) ----------
+
+/** A loose ROA list file's rows as objects; null if the format is not known. */
+export function looseRows(doc) {
+  if (!doc || doc.schema_version !== 1 || !Array.isArray(doc.fields) || !Array.isArray(doc.rows)) return null;
+  const at = Object.fromEntries(doc.fields.map((f, i) => [f, i]));
+  if (!["asn", "prefix", "max_length", "status"].every((f) => f in at)) return null;
+  return doc.rows.map((r) => ({ asn: r[at.asn], prefix: r[at.prefix], max_length: r[at.max_length], status: r[at.status],
+    share: r[at.exposed_share], blocks: r[at.exposed_blocks], aspa: !!r[at.aspa], cc: r[at.cc] || "ZZ" }));
+}
+
+/** Same order as pipeline/rov.py writes (IPv4 first, most exposed blocks first), for lists of several registries. */
+export const looseOrder = (a, b) => (a.prefix.includes(":") - b.prefix.includes(":")) || (b.blocks - a.blocks) ||
+  (a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : 0) || a.asn - b.asn;
+
+/** Loose ROAs matching a country, IP version ("all", "4", "6"), announced ("all", "yes", "no") and ASPA ("all",
+ * "yes", "no"). */
+export function filterLoose(rows, { cc = "", family = "all", announced = "all", aspa = "all" } = {}) {
+  return rows.filter((r) => (!cc || r.cc === cc) && (family === "all" || (r.prefix.includes(":") ? "6" : "4") === family) &&
+    (announced === "all" || (r.status === "exposed") === (announced === "yes")) &&
+    (aspa === "all" || r.aspa === (aspa === "yes")));
+}
+
+/** "4 × /26", or "2^20 × /48" when very many. */
+export function blocksText(blocks, maxLength) {
+  const n = Number(blocks) || 0;
+  return `${n >= 1e6 ? `2^${Math.round(Math.log2(n))}` : n.toLocaleString("en-US")} × /${maxLength}`;
+}
+
+/** What to change, in a few words. */
+export function looseFix(r) {
+  const len = String(r.prefix).split("/")[1];
+  const roa = r.status === "exposed" ? "ROAs for the announced prefixes only, no maxLength"
+    : `nothing announced: remove the ROA, or set maxLength to /${len}`;
+  return `${roa[0].toUpperCase()}${roa.slice(1)}${r.aspa ? "" : "; publish an ASPA"}`;
+}

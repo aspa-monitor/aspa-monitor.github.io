@@ -61,6 +61,16 @@
       <div id="rov-list"></div>
     </section>
 
+    <section>
+      <h2>Loose ROAs</h2>
+      <p class="muted small">A ROA whose maxLength is longer than its prefix lets more-specific routes pass ROV as Valid.
+        Where the AS does not announce them, anyone can announce them with a forged AS path ending in that AS, and ROV
+        says Valid. <strong>Fix:</strong> publish ROAs for exactly the prefixes the AS announces, without maxLength
+        (as RFC 9319 recommends); for a block with nothing announced, remove its ROA or set maxLength to the prefix
+        length; and publish an ASPA for the AS, which makes such forged paths ASPA Invalid wherever ASPA is checked.</p>
+      <div id="rov-loose"></div>
+    </section>
+
     <section class="h-method">
       <h2>How this is computed</h2>
       <p>Each distinct prefix and origin AS seen in our feeds is validated once per hour (RFC 6811): <strong>Valid</strong>
