@@ -7,7 +7,7 @@
 // On a narrow card (phones, COMPACT_W) the graph is compact: at most MAX_GROUPS_PHONE peers, boxes with the AS
 // number only (tap a box for its name), and Top to bottom by default, so it fits without sideways scrolling.
 import { asName, shortName } from "./asnames.js";
-import { checkRov, rovDate } from "./rov.js";
+import { checkRov, rovSource } from "./rov.js";
 import { pairFor, combineMarks } from "./aspapath.js";
 import { REL, relation, aspaDisagrees } from "./asrel.js";
 import { hops, groupPeers, singlePeers, pickPeers, packLines, colourSlots } from "./peergroups.js";
@@ -306,11 +306,11 @@ function rovBadge(grp, x, y, asn, prefixes, compact = false) {
   Promise.all(prefixes.map((p) => checkRov(p, asn).then((r) => ({ p, ...r })))).then((rs) => {
     const tones = new Set(rs.map((r) => r.view.tone));
     const detail = rs.map((r) => `${r.p} from AS${asn}: ${r.view.label}. ${r.view.text}`).join("\n");
-    const when = `RPKI data of ${rovDate(rs[0].date)}, via BGPKIT`;
+    const when = [...new Set(rs.map(rovSource))].join("; ");
     const tone = rs[0].view.tone;
     if (tones.size === 1) set(short(tone in ROV_SHORT ? tone : "error", ROV_TEXT[tone] || `ROV ${rs[0].view.label}`), tone, `${detail}\n${when}`);
     else set(short("mixed", "ROV mixed"), "none", `${detail}\n${when}`);
-  }, (e) => set(short("error", "ROV ?"), "none", `Could not check RPKI ROV: BGPKIT did not answer (${e.message})`));
+  }, (e) => set(short("error", "ROV ?"), "none", `Could not check RPKI ROV (${e.message})`));
 }
 
 /**

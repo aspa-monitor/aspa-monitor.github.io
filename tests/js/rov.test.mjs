@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rovView, invalidReason, rovSlot } from "../../site/assets/rov.js";
+import { rovView, invalidReason, rovSlot, rovBlock, ourView, rovSource } from "../../site/assets/rov.js";
 
 const roa = (prefix, origin_asn) => ({ prefix, origin_asn, ta: "apnic" });
 
@@ -24,4 +24,25 @@ test("invalid reasons", () => {
 test("no check for an AS_SET origin", () => {
   assert.match(rovSlot("1.0.0.0/24", null), /AS_SET/);
   assert.match(rovSlot("1.0.0.0/24", 13335), /data-asn="13335"/);
+});
+
+test("our ROV data: block names match the pipeline", () => {
+  assert.equal(rovBlock("103.129.0.0/24"), "v4/678-10");
+  assert.equal(rovBlock("103.0.0.0/8"), "v4/root");
+  assert.equal(rovBlock("2001:db8::/32"), "v6/20010");
+  assert.equal(rovBlock("2001::/16"), "v6/root");
+});
+
+test("our ROV rows to badges", () => {
+  assert.equal(ourView([13335, "V"], 13335).tone, "valid");
+  assert.match(ourView([13335, "M"], 13335).text, /maxLength allows this one/);
+  assert.equal(ourView([64512, "N"], 64512).label, "Not found");
+  const wrong = ourView([4758, "A", [[55824, "45.118.48.0/21", 21], [55824, "45.118.52.0/22", 24]], "different_holder"], 4758);
+  assert.equal(wrong.tone, "invalid");
+  assert.equal(wrong.text, "The covering ROAs authorise AS55824, not AS4758. Registry data: different holder: please check.");
+  assert.match(ourView([4758, "L", [[4758, "2001:4408:6200::/40", 40]], "length"], 4758).text,
+    /AS4758 for 2001:4408:6200::\/40, but this route is more specific/);
+  assert.match(ourView([1, "A", [[0, "10.0.0.0/8", 8]], "unknown"], 1).text, /AS0 ROA/);
+  assert.match(rovSource({ date: "2026-12-05" }), /via BGPKIT/);
+  assert.match(rovSource({ ours: true, rpki_as_of: "2026-12-05T19:03:10+05:30" }), /this project's validator/);
 });

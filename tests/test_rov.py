@@ -63,6 +63,23 @@ class RovTest(unittest.TestCase):
         self.assertEqual(d["apnic"]["rows"][0][6:], [1, "IN"])
         self.assertEqual(d["arin"]["rows"], [])
 
+    def test_route_blocks_and_rows(self):
+        self.assertEqual(rov.route_block("103.129.0.0/24"), ("v4", "678-10"))   # 103.128/10, as the page names it
+        self.assertEqual(rov.route_block("103.0.0.0/8"), ("v4", "root"))
+        self.assertEqual(rov.route_block("2001:db8::/32"), ("v6", "20010"))
+        self.assertEqual(rov.route_block("2001::/16"), ("v6", "root"))
+        tsv = ("prefix\torigin_asn\tstate\tdetail\tfeeds\n192.0.2.0/24\t64500\tinvalid\tasn\t2\n"
+               "192.0.2.0/24\t64501\tvalid\t\t3\n198.51.100.0/25\t64501\tinvalid\tlength\t1\n"
+               "203.0.113.0/24\t64502\tvalid\tmax_length\t5\n2001:db8::/32\t64503\tnotfound\t\t1\n")
+        b = rov.route_docs(tsv, INVALIDS)
+        self.assertEqual(b[("v4", rov.route_block("192.0.2.0/24")[1])]["192.0.2.0/24"],
+                         [[64500, "A", [[64501, "192.0.2.0/23", 23]], "different_holder"], [64501, "V"]])
+        self.assertEqual(b[("v4", rov.route_block("198.51.100.0/25")[1])]["198.51.100.0/25"][0][3], "unknown")
+        self.assertEqual(b[("v4", rov.route_block("203.0.113.0/24")[1])]["203.0.113.0/24"], [[64502, "M"]])
+        self.assertEqual(b[("v6", "20010")]["2001:db8::/32"], [[64503, "N"]])
+        with self.assertRaises(ValueError):
+            rov.route_docs("prefix\torigin_asn\tstate\tdetail\tfeeds\n1.0.0.0/24\t1\tweird\t\t1\n", INVALIDS)
+
     def test_alerts_doc(self):
         d = rov.alerts_doc(ALERTS)
         self.assertEqual(d["open_by_rir"]["apnic"], {"open": 1, "asns": 2, "by_kind": {"invalid": 1}})
@@ -90,6 +107,11 @@ class RovTest(unittest.TestCase):
             self.assertIn("64601", json.loads((out / "asn" / "1.json").read_text()))
             self.assertEqual(len(json.loads((out / "alerts.json").read_text())["events"]), 1)
             self.assertEqual(len(json.loads((out / "loose" / "apnic.json").read_text())["rows"]), 2)
+            self.assertFalse((out / "routes").exists())   # no rov_routes.tsv.gz: no route blocks, the rest is built
+            (work / "rov_routes.tsv.gz").write_bytes(gzip.compress(b"prefix\torigin_asn\tstate\tdetail\tfeeds\n192.0.2.0/24\t64500\tinvalid\tasn\t2\n"))
+            self.assertTrue(rov.build(work, out))
+            blk = json.loads((out / "routes" / "v4" / f"{rov.route_block('192.0.2.0/24')[1]}.json").read_text())
+            self.assertEqual(blk["routes"]["192.0.2.0/24"][0][:2], [64500, "A"])
             self.assertFalse(rov.build(None, t / "out2"))
 
 

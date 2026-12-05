@@ -17,6 +17,11 @@ validator (rpki-aspa-data), each hour. This module only reshapes its files for t
     data/rov/loose/<registry>.json = {schema_version, as_of, fields: [...], rows: [[asn, prefix, max_length, status,
         exposed_share, exposed_blocks, aspa, cc], ...]}   (every loose ROA published under that trust anchor, most
         exposed /maxLength blocks first)
+    data/rov/routes/v4|v6/<block>.json = {schema_version, as_of, rpki_as_of, routes: {prefix: [[origin, state,
+        vrps, holder_check], ...]}}   (every route in our feeds; state V valid, M valid only by a ROA's maxLength,
+        N NotFound, A Invalid: wrong AS, L Invalid: too specific; vrps and holder_check for Invalid only. Blocks are
+        named like the lookup data (pipeline/ris/shard.py node_id): IPv4 by /10, IPv6 by /20, shorter prefixes in
+        "root". For the ROV badge on /lookup/.)
     data/rov/asn/<asn % 100>.json = {"<asn>": {
         "loose": [[prefix, max_length, status, exposed_share, exposed_blocks, [exposed prefix, ...], aspa, [ta, ...]], ...],
         "alerts": [[kind, prefix, origin, reason, holder_check, feeds, since], ...]}}   (open alerts the AS is in)
@@ -33,11 +38,15 @@ import sys
 from pathlib import Path
 
 from pipeline.ris.fetch import _get
+from pipeline.ris.shard import node_id, parse_prefix
 from pipeline.timefmt import now_ist
 
 RELEASE_BASE = "https://github.com/aspa-monitor/rov-validation/releases/download/latest/"
 SUPPORTED_SCHEMA = {1}
-FILES = ("rov_invalids", "loose_roas", "rov_alerts")
+FILES = ("rov_routes", "rov_invalids", "loose_roas", "rov_alerts")
+ROUTE_DEPTH = {"4": 10, "6": 20}
+STATE_CODE = {("valid", ""): "V", ("valid", "max_length"): "M", ("notfound", ""): "N", ("invalid", "asn"): "A",
+              ("invalid", "length"): "L"}
 BUCKETS = 100
 REASONS = ("asn", "length")
 HOLDER_CHECKS = ("length", "sibling_as", "same_holder", "different_holder", "unknown")
@@ -131,6 +140,33 @@ def loose_docs(loose: dict, as_of: str | None) -> dict:
     return {ta: {"schema_version": 1, "as_of": as_of, "fields": list(LOOSE_LIST_FIELDS), "rows": r} for ta, r in rows.items()}
 
 
+def route_block(prefix: str) -> tuple[str, str]:
+    """("v4" | "v6", block name) of a prefix's file under data/rov/routes/ (the page's rovBlock() must match)."""
+    afi = "6" if ":" in prefix else "4"
+    net, plen = parse_prefix(afi, prefix)
+    depth = ROUTE_DEPTH[afi]
+    width = 32 if afi == "4" else 128
+    return f"v{afi}", ("root" if plen < depth else node_id(net >> (width - depth), depth))
+
+
+def route_docs(tsv: str, invalids: dict) -> dict:
+    """{(family, block): {prefix: [[origin, state, ...], ...]}} from rov_routes.tsv (with VRPs for Invalid routes)."""
+    why = {(r["prefix"], r["origin"]): r for r in invalids["invalid_routes"]}
+    lines = tsv.splitlines()
+    _check(lines and lines[0].split("\t")[:4] == ["prefix", "origin_asn", "state", "detail"], "rov_routes header")
+    blocks: dict = {}
+    for line in lines[1:]:
+        prefix, origin, state, detail = line.split("\t")[:4]
+        code = STATE_CODE.get((state, detail))
+        _check(code is not None, f"rov_routes state {state!r} {detail!r}")
+        row = [int(origin), code]
+        if code in ("A", "L"):
+            r = why.get((prefix, int(origin)), {})
+            row += [r.get("vrps", []), r.get("holder_check") if r.get("holder_check") in HOLDER_CHECKS else "unknown"]
+        blocks.setdefault(route_block(prefix), {}).setdefault(prefix, []).append(row)
+    return blocks
+
+
 def check_alerts(alerts: dict) -> dict:
     """rov_alerts.json, checked enough for the /alerts/ page and the Atom feeds."""
     _check(alerts.get("schema_version") in SUPPORTED_SCHEMA, f"rov_alerts schema_version {alerts.get('schema_version')!r}")
@@ -203,6 +239,11 @@ def build(work: Path, out: Path) -> bool:
         summary = summary_doc(manifest, invalids, loose, check_alerts(alerts))
         buckets = asn_docs(loose, alerts)
         lists = loose_docs(loose, summary["as_of"])
+        routes = {}
+        if (work / "rov_routes.tsv.gz").exists():
+            routes = route_docs(gzip.decompress((work / "rov_routes.tsv.gz").read_bytes()).decode(), invalids)
+        else:
+            print("warning: no rov-validation rov_routes.tsv.gz; /lookup/ keeps BGPKIT's ROV badge")
     except (ValueError, KeyError, TypeError, OSError) as e:
         print(f"warning: rov-validation data unusable ({e}); /rov/ will say the data is not available")
         return False
@@ -216,10 +257,16 @@ def build(work: Path, out: Path) -> bool:
     for ta, doc in lists.items():
         total += len(data := dump(doc))
         (out / "loose" / f"{ta}.json").write_bytes(data)
+    for (fam, block), rows in routes.items():
+        (out / "routes" / fam).mkdir(parents=True, exist_ok=True)
+        doc = {"schema_version": 1, "as_of": summary["as_of"], "rpki_as_of": summary["rpki_as_of"], "routes": rows}
+        total += len(data := dump(doc))
+        (out / "routes" / fam / f"{block}.json").write_bytes(data)
     for i in range(BUCKETS):
         total += len(data := dump(buckets.get(i, {})))
         (out / "asn" / f"{i}.json").write_bytes(data)
-    print(f"rov-validation: {len(summary['invalid'])} Invalid routes, {len(loose['loose_roas'])} loose ROAs, "
+    print(f"rov-validation: {sum(len(r) for r in routes.values())} prefixes in {len(routes)} route blocks, "
+          f"{len(summary['invalid'])} Invalid routes, {len(loose['loose_roas'])} loose ROAs, "
           f"{len(alerts['open'])} open alerts, {total / 1e6:.1f} MB, as of {summary['as_of']}")
     return True
 
