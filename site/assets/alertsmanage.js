@@ -14,6 +14,9 @@ function show(d) {
   for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === d.mode;
   // An older answer without kinds means ASPA only (the Worker's default).
   for (const c of document.querySelectorAll('input[name="kind"]')) c.checked = (kinds.length ? kinds : ["aspa"]).includes(c.value);
+  // The weekly-summary choice is shown only when the Worker reports it.
+  $("#m-weekly-row").hidden = typeof d.weekly !== "boolean";
+  $("#m-weekly").checked = d.weekly !== false;
   $("#m-form").hidden = false;
 }
 
@@ -32,7 +35,8 @@ async function main() {
     const kinds = pickKinds([...document.querySelectorAll('input[name="kind"]:checked')].map((c) => c.value));
     if (!kinds.length) return msg("Keep ASPA alerts, ROV alerts or both, or press Unsubscribe.", "err");
     $("#m-save").disabled = true;
-    const r = await call("/api/manage/update", { token, asns, kinds, mode: document.querySelector('input[name="mode"]:checked')?.value || "daily" });
+    const r = await call("/api/manage/update", { token, asns, kinds, mode: document.querySelector('input[name="mode"]:checked')?.value || "daily",
+      ...($("#m-weekly-row").hidden ? {} : { weekly: $("#m-weekly").checked }) });
     $("#m-save").disabled = false;
     if (!r.ok) return msg(r.error, "err");
     show(r);
