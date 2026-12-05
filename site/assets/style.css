@@ -352,6 +352,8 @@ h1.hero {
 .peer-chip:hover, .peer-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .graph-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; }
 .graph-legend span { white-space: nowrap; }
+/* On phones a long legend item wraps inside the screen instead of widening the page; short ones still fit on one line. */
+@media (max-width: 640px) { .graph-legend > span { white-space: normal; } }
 .graph-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1.5px solid; }
 .graph-legend .dot.peer { border-color: var(--accent-2); background: var(--card); }
 .graph-legend .dot.transit { border-color: var(--chip-line); background: var(--chip); }
