@@ -651,3 +651,12 @@ main h2 { scroll-margin-top: 100px; }
 .asn-suggest li { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 7px; cursor: pointer; }
 .asn-suggest li:hover, .asn-suggest li[aria-selected="true"] { background: var(--card-2); }
 .asn-suggest .asname { font-size: 0.86em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* /account/ (Sign in with PeeringDB): one card per network */
+.acct-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 12px; }
+.acct-dl dt { color: var(--muted); }
+.acct-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.acct-dl ul { margin: 4px 0 0; padding-left: 18px; }
+.acct-net h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.acct-net h3 { margin: 12px 0 0; font-size: 1rem; }
+@media (max-width: 600px) { .acct-dl { grid-template-columns: 1fr; } .acct-dl dd { margin-bottom: 6px; } }

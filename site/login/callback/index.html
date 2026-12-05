@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Signing in · ASPA Monitor</title>
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="description" content="Finishing sign-in with PeeringDB.">
+  <link rel="canonical" href="{{PORTAL_URL}}/login/callback/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ASPA Monitor">
+  <meta property="og:title" content="Signing in · ASPA Monitor">
+  <meta property="og:description" content="Finishing sign-in with PeeringDB.">
+  <meta property="og:url" content="{{PORTAL_URL}}/login/callback/">
+  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="{{PORTAL_URL}}/assets/logo-512.png">
+  <meta property="og:image:alt" content="ASPA Monitor logo: a yellow road sign with an up arrow, NO DETOUR and ASPA">
+  <meta name="author" content="Gaurav Kansal">
+  <meta name="copyright" content="© 2026 Gaurav Kansal">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=(!t||t==="auto")?(matchMedia("(prefers-color-scheme: dark)").matches?"midnight":"daylight"):t}catch(e){}</script>
+  <script>/* If page code fails to load (GitHub Pages can answer 503 just after a deploy), reload once; a second failure within a minute shows a note instead. */window.codeFailed=function(){try{var k="reloaded:"+location.pathname,t=+sessionStorage.getItem(k)||0;if(Date.now()-t>60000){sessionStorage.setItem(k,String(Date.now()));setTimeout(function(){location.reload()},1500);return}}catch(e){}var m=document.querySelector("main")||document.body,p=document.createElement("p");p.className="banner stale";p.textContent="Part of this page did not load (the server was busy). Please reload it in a minute.";m.prepend(p)}</script>
+  <script type="module" src="/assets/theme.js" onerror="codeFailed()"></script>
+  <script type="module" src="/assets/login.js" onerror="codeFailed()"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">ASPA Monitor <span class="beta-tag" title="This portal is in beta: features and data may change, and results can be incomplete or late.">Beta</span></a>
+    <nav><a href="/lookup/">Prefix lookup</a><a href="/aspa/">ASPA</a><a href="/hygiene/">Hygiene</a><a href="/rov/">ROV</a><a href="/alerts/">Alerts</a></nav>
+  </header>
+  <main>
+    <h1>Signing in</h1>
+    <div class="sub-card">
+      <p id="l-text" aria-live="polite">Finishing sign-in with PeeringDB…</p>
+      <p id="l-again" hidden><a href="/login/">Sign in again</a></p>
+    </div>
+  </main>
+
+  <footer>
+    <p class="credit">Designed, implemented and owned by <a href="https://www.gauravkansal.in/" rel="author">Gaurav Kansal</a>.</p>
+    <p class="disclaimer"><strong>Disclaimer:</strong> this is a best-effort project, provided as is and without
+      any warranty. Data can be delayed, incomplete or wrong. Check important findings against other sources
+      before acting on them.</p>
+    <p>Routing data: <a href="https://ris.ripe.net/">RIPE NCC RIS</a> and <a href="https://www.routeviews.org/">RouteViews</a>.
+      AS relationships: <a href="https://www.caida.org/catalog/datasets/as-relationships/">CAIDA</a>.
+      Times are IST (UTC+05:30).<!--built--></p>
+  </footer>
+</body>
+</html>

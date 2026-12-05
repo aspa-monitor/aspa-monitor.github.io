@@ -110,6 +110,13 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   `alertsconfirm.js`, `alertsmanage.js`; both pages are `noindex`, `no-referrer`). The Worker's address and the
   Turnstile site key come from the repository variables `ALERTS_API_URL` and `TURNSTILE_SITEKEY` (pages.yml →
   `build_site.write_alerts_config` → `data/alerts/config.json`, `{"api": null}` when unset); without them the form says sign-up is not open yet.
+- **Sign in with PeeringDB** (`/login/`, `/login/callback/`, `/account/`; `noindex`, `no-referrer`, not in the nav or
+  sitemap yet): anyone with a PeeringDB account signs in (OAuth 2.0 with PKCE; the alerts Worker holds the PeeringDB
+  client secret and signs a 12-hour session, `src/login.js` in aspa-monitor/alerts). `/account/` lists the person's
+  PeeringDB networks, each with PeeringDB's record (read live from PeeringDB's public API) and ASPA Monitor's own data
+  (ASPA group, open ASPA and ROV findings, loose ROAs). The profile stays in the browser (`localStorage`); nothing is
+  stored by the portal or the Worker (`site/assets/login.js`, `loginapi.js`, `account.js`, `accountdata.js`). An admin
+  page for signed-in admins will sit under it later.
 - Logo: the "No Detour" road sign of the GitHub organisation (a route leak is a detour; ASPA rules it out). `site/favicon.svg`
   is the small mark (diamond and up arrow; also the header mark), `site/assets/logo.svg` the full sign on the home page
   (letters drawn as strokes, no font), with PNG copies for phones (`site/apple-touch-icon.png`, 180 px) and link
