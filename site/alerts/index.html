@@ -39,17 +39,6 @@
       is enforced. It clears when the provider is added to the ASPA, or the link is no longer seen. This describes
       routing data, not intent.</p>
 
-    <section>
-      <h2>Follow an AS</h2>
-      <form id="alerts-form" class="lookup aspa-lookup" autocomplete="off">
-        <label class="field"><span>AS number</span><input id="a-asn" name="asn" placeholder="148000 (empty: all ASes)"></label>
-        <button type="submit">Show</button>
-      </form>
-      <div id="alerts-feed" aria-live="polite"></div>
-      <p class="muted small">Every AS with an ASPA has an Atom feed at <code>/alerts/AS&lt;number&gt;.xml</code>, for a
-        feed reader or a feed-to-email service. The feeds keep no list of who reads them.</p>
-    </section>
-
     <section id="email-section">
       <h2>Get alerts by email</h2>
       <div id="email-box">
@@ -71,7 +60,7 @@
           <button type="submit" id="e-submit">Subscribe</button>
           <p id="e-msg" class="sub-msg" aria-live="polite"></p>
         </form>
-        <p id="email-off" class="muted" hidden>Email sign-up is not open yet. Until then, the Atom feed above works with any
+        <p id="email-off" class="muted" hidden>Email sign-up is not open yet. Until then, the Atom feeds under Follow an AS work with any
           feed-to-email service.</p>
       </div>
       <details class="h-method privacy">
@@ -92,6 +81,17 @@
       <div id="alerts-events"></div>
       <p class="muted small">The findings open now (including ones that were already open when alerts started) are on the
         <a href="/hygiene/">Hygiene</a> page, under "Observed providers not in the ASPA".</p>
+    </section>
+
+    <section>
+      <h2>Follow an AS</h2>
+      <form id="alerts-form" class="lookup aspa-lookup" autocomplete="off">
+        <label class="field"><span>AS number</span><input id="a-asn" name="asn" placeholder="148000 (empty: all ASes)"></label>
+        <button type="submit">Show</button>
+      </form>
+      <div id="alerts-feed" aria-live="polite"></div>
+      <p class="muted small">Every AS with an ASPA has an Atom feed at <code>/alerts/AS&lt;number&gt;.xml</code>, for a
+        feed reader or a feed-to-email service. The feeds keep no list of who reads them.</p>
     </section>
 
     <section class="h-method">
