@@ -152,7 +152,7 @@ async function setupEmail() {
     $("#e-submit").disabled = true;
     msg("Sending…", "");
     const r = await call("/api/subscribe", { email: $("#e-email").value.trim(), asns, kinds,
-      mode: form.querySelector('input[name="mode"]:checked').value, turnstile: widget?.token() || "" });
+      mode: form.querySelector('input[name="mode"]:checked').value, weekly: $("#e-weekly").checked, turnstile: widget?.token() || "" });
     $("#e-submit").disabled = false;
     widget?.reset();
     if (r.ok) { msg(r.message || "Check your inbox for the confirmation link.", "ok"); $("#e-asns").value = asnListText(asns); }

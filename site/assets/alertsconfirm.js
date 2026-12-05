@@ -19,6 +19,7 @@ $("#c-go").addEventListener("click", async (e) => {
   history.replaceState(null, "", location.pathname);   // the confirm token is used up; don't keep it in history
   $("#c-text").textContent = `Done: ${r.email} gets ${kindsText(r.kinds)} for ${asnListText(r.asns)}, ` +
     (r.mode === "daily" ? "as a daily digest after 09:00 IST on days with a change." : "as soon as a change is seen.") +
+    (typeof r.weekly === "boolean" ? ` Weekly summary of findings still open: ${r.weekly ? "on (Mondays after 09:00 IST)" : "off"}.` : "") +
     " A first email with what is open now is on its way.";
   $("#c-go").hidden = true;
   const a = document.createElement("a");
