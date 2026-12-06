@@ -658,6 +658,7 @@ main h2 { scroll-margin-top: 100px; }
 .acct-dl dt { color: var(--muted); }
 .acct-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .acct-dl ul { margin: 4px 0 0; padding-left: 18px; }
+.acct-dl ul.acct-rov li { margin-bottom: 4px; }
 .acct-net h2 { margin: 0 0 4px; font-size: 1.15rem; }
 .acct-net h3 { margin: 12px 0 0; font-size: 1rem; }
 @media (max-width: 600px) { .acct-dl { grid-template-columns: 1fr; } .acct-dl dd { margin-bottom: 6px; } }

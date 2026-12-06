@@ -1,6 +1,6 @@
 // /account/: the signed-in person's PeeringDB networks, each with PeeringDB's record (read live from PeeringDB's
 // public API) and ASPA Monitor's own data for the AS. Everything about the person stays in this browser.
-import { PDB_API, PDB_SITE, ourStatus, pdbSummary, permsText, plural } from "./accountdata.js";
+import { PDB_API, PDB_SITE, holderOf, ourStatus, pdbSummary, permsText, plural, rovFindings } from "./accountdata.js";
 import { GROUPS, shardOf } from "./hygienedata.js";
 import { formatIST } from "./timefmt.js";
 import { checkLogin, currentLogin, signOut } from "./loginapi.js";
@@ -27,8 +27,28 @@ async function pdbNet(id) {
 async function ours(asn) {
   const [hyg, open, rov] = await Promise.all([once(`/data/validation/hygiene/asn/${shardOf(asn)}.json`),
     once("/data/validation/alerts.json"), once(`/data/rov/asn/${shardOf(asn)}.json`)]);
-  return ourStatus(hyg ? hyg[asn] : null, open ? (open.open || []).filter((r) => r.customer === asn) : null,
-    rov ? rov[asn] : null, GROUPS);
+  return { ...ourStatus(hyg ? hyg[asn] : null, open ? (open.open || []).filter((r) => r.customer === asn) : null,
+    rov ? rov[asn] : null, GROUPS), rov: rov ? rov[asn] : null };
+}
+
+// A registry holder name; one taken from a registry description is greyed (less reliable).
+const DESCR = 'class="muted" title="From a registry description: may not be the holder\'s name"';
+const nameHtml = (h) => (h ? `<span${h.descr ? ` ${DESCR}` : ""}>${esc(h.name)}</span>` : "");
+const asHtml = (asn, names) => { const h = holderOf(names, "as", asn); return `AS${esc(asn)}${h ? ` (${nameHtml(h)})` : ""}`; };
+const asList = (asns, names, max = 2) => asns.slice(0, max).map((a) => asHtml(a, names)).join(", ") +
+  (asns.length > max ? ` +${asns.length - max}` : "");
+
+function rovList(asn, rov) {
+  const { items, more } = rovFindings(rov);
+  if (!items.length) return "";
+  const names = rov?.names;
+  const li = items.map((f) => {
+    const held = holderOf(names, "prefix", f.prefix);
+    const parts = [`from ${asHtml(f.origin, names)}`, f.roa.length ? `ROA ${asList(f.roa, names)}` : "",
+      f.via.length ? `via ${asList(f.via, names)}` : "", held ? `prefix held by ${nameHtml(held)}` : ""].filter(Boolean);
+    return `<li><a href="/lookup/?q=${encodeURIComponent(f.prefix)}"><code>${esc(f.prefix)}</code></a> · ${esc(f.kind)}<br>${parts.join(" · ")}</li>`;
+  }).join("");
+  return `<ul class="small acct-rov">${li}</ul>${more ? `<p class="small"><a href="/rov/#asn=${asn}">${esc(plural(more, "more finding"))}</a></p>` : ""}`;
 }
 
 const row = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : "");
@@ -36,6 +56,8 @@ const list = (items, one, many) => (items.length ? `<details><summary>${plural(i
 const count = (n, one) => (n == null ? "Could not be read" : plural(n, one));
 
 function cardHtml(net, p, o) {
+  const holder = nameHtml(holderOf(o.rov?.names, "as", net.asn));
+  const findings = rovList(net.asn, o.rov);
   const pdb = p ? `<dl class="acct-dl">
       ${row("Organisation", esc(p.org))}${row("Type", esc(p.type))}${row("IRR as-set", p.irr ? `<code>${esc(p.irr)}</code>` : "")}
       ${row("Peering policy", esc(p.policy))}${row("Prefixes (IPv4 / IPv6)", `${p.prefixes4.toLocaleString("en-IN")} / ${p.prefixes6.toLocaleString("en-IN")}`)}
@@ -46,11 +68,13 @@ function cardHtml(net, p, o) {
     ${pdb}
     <h3>ASPA Monitor</h3>
     <dl class="acct-dl">
+      ${row("Registry holder", holder)}
       <dt>ASPA</dt><dd><span class="h-group ${esc(o.aspaTone)}">${esc(o.aspa)}</span></dd>
       <dt>Open ASPA findings</dt><dd>${esc(count(o.open, "finding"))}</dd>
-      <dt>Open ROV findings</dt><dd>${esc(count(o.rovAlerts, "finding"))}</dd>
+      <dt>Open ROV findings</dt><dd>${esc(count(o.rovAlerts, "finding"))}${findings}</dd>
       <dt>Loose ROAs</dt><dd>${esc(count(o.loose, "ROA"))}</dd>
     </dl>
+    ${(holder + findings).includes(DESCR) ? '<p class="muted small">Grey names come from a registry description and may be wrong.</p>' : ""}
     <p class="small"><a href="/hygiene/#asn=${net.asn}">ASPA hygiene</a> · <a href="/rov/#asn=${net.asn}">ROV</a> ·
       <a href="/alerts/#asn=${net.asn}">Alerts</a> · <a href="${PDB_SITE}/net/${net.id}" rel="noopener noreferrer">PeeringDB record</a></p>`;
 }

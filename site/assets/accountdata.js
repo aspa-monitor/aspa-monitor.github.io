@@ -48,3 +48,23 @@ export function ourStatus(hyg, openRows, rov, groups) {
 
 /** "1 thing" / "2 things". */
 export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
+
+export const ROV_KIND = { invalid: "RPKI Invalid", lost: "ROA gone", forged: "Possible forged origin" };
+
+/** Registry holder of an AS (type "as") or prefix (type "prefix") from a ROV shard entry's "names":
+ * {name, descr} (descr: only a registry description, less reliable), or null when not known. */
+export function holderOf(names, type, key) {
+  const n = names?.[type]?.[String(key)];
+  return Array.isArray(n) && typeof n[0] === "string" && n[0] ? { name: n[0], descr: n[1] === "rdap_descr" } : null;
+}
+
+/** The first `max` open ROV findings of a shard entry ([kind, prefix, origin, reason, holder_check, feeds, since,
+ * [ROA AS, ...], [unknown upstream, ...]] rows, see pipeline/rov.py) for the account card, and how many more. */
+export function rovFindings(rov, max = 5) {
+  const rows = rov?.alerts || [];
+  return {
+    items: rows.slice(0, max).map((r) => ({ kind: ROV_KIND[r[0]] || r[0], prefix: r[1], origin: r[2],
+      roa: r[7] || [], via: r[8] || [] })),
+    more: Math.max(0, rows.length - max),
+  };
+}

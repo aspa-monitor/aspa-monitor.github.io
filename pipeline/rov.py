@@ -24,7 +24,11 @@ validator (rpki-aspa-data), each hour. This module only reshapes its files for t
         "root". For the ROV badge on /lookup/.)
     data/rov/asn/<asn % 100>.json = {"<asn>": {
         "loose": [[prefix, max_length, status, exposed_share, exposed_blocks, [exposed prefix, ...], aspa, [ta, ...]], ...],
-        "alerts": [[kind, prefix, origin, reason, holder_check, feeds, since], ...]}}   (open alerts the AS is in)
+        "alerts": [[kind, prefix, origin, reason, holder_check, feeds, since, [ROA AS other than the origin, ...],
+                    [upstream not known as a neighbour, ...]], ...],   (open alerts the AS is in)
+        "names": {"as": {"<asn>": [name, src]}, "prefix": {"<prefix>": [name, src]}}}}   (registry holder names, from
+        holder_names.json, of the AS itself and of each alert's prefix, origin and other ASes; src "rdap", "rex" or
+        "rdap_descr" (a registry description, less reliable); only names that are known; no "names" when none is)
 
 If the download is missing or looks wrong, nothing is written and the page says the data is not available.
 
@@ -44,6 +48,8 @@ from pipeline.timefmt import now_ist
 RELEASE_BASE = "https://github.com/aspa-monitor/rov-validation/releases/download/latest/"
 SUPPORTED_SCHEMA = {1}
 FILES = ("rov_routes", "rov_invalids", "loose_roas", "rov_alerts")
+OPTIONAL_FILES = ("holder_names",)   # a missing or bad one is skipped with a warning
+NAME_SRCS = ("rdap", "rex", "rdap_descr")
 ROUTE_DEPTH = {"4": 10, "6": 20}
 STATE_CODE = {("valid", ""): "V", ("valid", "max_length"): "M", ("notfound", ""): "N", ("invalid", "asn"): "A",
               ("invalid", "length"): "L"}
@@ -73,6 +79,16 @@ def download(work: Path) -> None:
             raise RuntimeError(f"{meta['asset']}: size or sha256 differs from the manifest")
         (work / meta["asset"]).write_bytes(data)
         print(f"downloaded rov-validation {meta['asset']}: {len(data) / 1e3:.0f} kB, as of {manifest.get('as_of')}")
+    for key in OPTIONAL_FILES:
+        try:
+            meta = manifest["files"][key]
+            data = _get(RELEASE_BASE + meta["asset"], timeout=120)
+            if len(data) != meta["bytes"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:
+                raise RuntimeError("size or sha256 differs from the manifest")
+            (work / meta["asset"]).write_bytes(data)
+            print(f"downloaded rov-validation {meta['asset']}: {len(data) / 1e3:.0f} kB")
+        except Exception as e:  # optional: the pages do without it
+            print(f"warning: rov-validation {key} not downloaded ({e}); going on without it")
 
 
 def _check(cond: bool, what: str) -> None:
@@ -206,8 +222,43 @@ def alerts_doc(alerts: dict) -> dict:
             "events": [{k: v for k, v in e.items() if k != "feed_names"} for e in alerts["events"]]}
 
 
-def asn_docs(loose: dict, alerts: dict) -> dict:
-    """{bucket: {"<asn>": {"loose": [...], "alerts": [...]}}}: each AS's loose ROAs and the open alerts it is in."""
+def load_holders(work: Path | None) -> dict | None:
+    """holder_names.json of a download, or None (with a warning) when missing or not schema 1."""
+    try:
+        if not work or not (work / "holder_names.json").exists():
+            raise FileNotFoundError("not downloaded")
+        h = json.loads((work / "holder_names.json").read_text())
+        _check(h.get("schema_version") in SUPPORTED_SCHEMA, f"schema_version {h.get('schema_version')!r}")
+        _check(all(isinstance(h.get(k), dict) for k in ("asns", "blocks", "prefixes")), "asns, blocks or prefixes missing")
+        return h
+    except (ValueError, KeyError, TypeError, OSError) as e:
+        print(f"warning: rov-validation holder_names unusable ({e}); no holder names on /account/")
+        return None
+
+
+def _name(rec) -> list | None:
+    """[name, src] of a holder_names record, or None when it has no usable name."""
+    if not isinstance(rec, dict) or not isinstance(rec.get("name"), str) or not rec["name"].strip():
+        return None
+    return [rec["name"].strip(), rec.get("src") if rec.get("src") in NAME_SRCS else "rdap_descr"]
+
+
+def _names(asn: int, rows: list, holders: dict) -> dict:
+    """{"as": {...}, "prefix": {...}} holder names for one AS's shard entry (only the known ones)."""
+    out = {"as": {}, "prefix": {}}
+    for a in [asn] + [x for r in rows for x in [r[2], *r[7], *r[8]]]:
+        if isinstance(a, int) and str(a) not in out["as"] and (n := _name(holders["asns"].get(str(a)))):
+            out["as"][str(a)] = n
+    for r in rows:
+        block = holders["prefixes"].get(r[1]) if isinstance(r[1], str) else None
+        if block and r[1] not in out["prefix"] and (n := _name(holders["blocks"].get(block))):
+            out["prefix"][r[1]] = n
+    return {k: v for k, v in out.items() if v}
+
+
+def asn_docs(loose: dict, alerts: dict, holders: dict | None = None) -> dict:
+    """{bucket: {"<asn>": {"loose": [...], "alerts": [...], "names": {...}}}}: each AS's loose ROAs, the open alerts it
+    is in and, with holder_names.json, the registry holder names those mention."""
     buckets = {}
 
     def entry(asn):
@@ -216,7 +267,11 @@ def asn_docs(loose: dict, alerts: dict) -> dict:
         entry(v["asn"])["loose"].append([v["prefix"], v.get("max_length"), v["status"], v.get("exposed_share"),
                                          v.get("exposed_blocks"), v.get("exposed", []), bool(v.get("aspa")), v.get("tas", [])])
     for a in alerts["open"]:
-        row = [a["kind"], a.get("prefix"), a.get("origin"), a.get("reason"), a.get("holder_check"), a.get("feeds"), a.get("since")]
+        roa = sorted({v[0] for v in a.get("vrps") or [] if isinstance(v, list) and v and isinstance(v[0], int)
+                      and v[0] > 0 and v[0] != a.get("origin")})
+        via = sorted({u for u in a.get("unknown_upstreams") or [] if isinstance(u, int)})
+        row = [a["kind"], a.get("prefix"), a.get("origin"), a.get("reason"), a.get("holder_check"), a.get("feeds"),
+               a.get("since"), roa, via]
         for asn in sorted(set(a.get("asns") or [a.get("origin")])):
             if isinstance(asn, int) and asn > 0:
                 entry(asn)["alerts"].append(row)
@@ -224,6 +279,11 @@ def asn_docs(loose: dict, alerts: dict) -> dict:
         for e in b.values():
             e["loose"].sort(key=lambda r: (r[2] != "exposed", -(r[4] or 0), r[0]))
             e["alerts"].sort(key=lambda r: (KINDS.index(r[0]), -(r[5] or 0), r[1] or ""))
+    if holders:
+        for b in buckets.values():
+            for asn, e in b.items():
+                if names := _names(int(asn), e["alerts"], holders):
+                    e["names"] = names
     return buckets
 
 
@@ -237,7 +297,7 @@ def build(work: Path, out: Path) -> bool:
         loose = json.loads(gzip.decompress((work / "loose_roas.json.gz").read_bytes()))
         alerts = json.loads((work / "rov_alerts.json").read_text())
         summary = summary_doc(manifest, invalids, loose, check_alerts(alerts))
-        buckets = asn_docs(loose, alerts)
+        buckets = asn_docs(loose, alerts, load_holders(work))
         lists = loose_docs(loose, summary["as_of"])
         routes = {}
         if (work / "rov_routes.tsv.gz").exists():

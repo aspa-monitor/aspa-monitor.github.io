@@ -114,7 +114,10 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   sitemap; the nav's Login link reads Account while this browser is signed in, `theme.js`): anyone with a PeeringDB account signs in (OAuth 2.0 with PKCE; the alerts Worker holds the PeeringDB
   client secret and signs a 12-hour session, `src/login.js` in aspa-monitor/alerts). `/account/` lists the person's
   PeeringDB networks, each with PeeringDB's record (read live from PeeringDB's public API) and ASPA Monitor's own data
-  (ASPA group, open ASPA and ROV findings, loose ROAs). The profile stays in the browser (`localStorage`); nothing is
+  (ASPA group, open ASPA and ROV findings, loose ROAs). The first 5 open ROV findings are listed with registry
+  holder names: "AS64511 (Example Telecom)" for the origin, ROA and unknown-upstream ASes, and "prefix held by …" for
+  the prefix, from rov-validation's `holder_names.json` (optional; `pipeline/rov.py` puts only the names each AS needs
+  into `data/rov/asn/<shard>.json`). A name that is only a registry description is greyed. The profile stays in the browser (`localStorage`); nothing is
   stored by the portal or the Worker (`site/assets/login.js`, `loginapi.js`, `account.js`, `accountdata.js`). An admin
   page for signed-in admins will sit under it later.
 - Logo: the "No Detour" road sign of the GitHub organisation (a route leak is a detour; ASPA rules it out). `site/favicon.svg`

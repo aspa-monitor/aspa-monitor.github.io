@@ -28,6 +28,17 @@ ALERTS = {"schema_version": 1, "counts": {"open_by_kind": {"invalid": 1, "lost":
     "events": [{"id": "invalid|192.0.2.0/24|64500|opened|202612051745", "type": "opened", "at": AS_OF, "kind": "invalid",
                 "prefix": "192.0.2.0/24", "origin": 64500, "asns": [64500, 64501], "feeds": 2, "feeds_total": 3,
                 "feed_names": ["f0", "f2"], "rir": "apnic", "reason": "asn"}]}
+HOLDERS = {"schema_version": 1, "generated_at": AS_OF, "source": "RDAP",
+           "asns": {"64500": {"name": "Example Telecom", "rir": "apnic", "src": "rdap"},
+                    "64501": {"name": "Example Ltd", "rir": "apnic", "src": "rex"},
+                    "64700": {"name": None, "rir": "arin", "src": "rdap"}},
+           "blocks": {"192.0.2.0/23": {"name": "Example Ltd", "rir": "apnic", "src": "rdap"},
+                      "198.18.0.0/15": {"name": "Mumbai", "rir": "arin", "src": "rdap_descr"}},
+           "prefixes": {"192.0.2.0/24": "192.0.2.0/23", "198.18.0.0/15": "198.18.0.0/15"}}
+ALERTS["open"][0]["vrps"] = [[64501, "192.0.2.0/23", 23], [64500, "192.0.2.0/23", 23]]
+ALERTS["open"].append({"kind": "forged", "prefix": "203.0.113.128/25", "origin": 64501, "asns": [64501], "feeds": 1,
+                       "rir": "apnic", "since": AS_OF, "vrps": [[64501, "203.0.113.0/24", 26]], "upstreams": [64999],
+                       "unknown_upstreams": [64999]})
 
 
 class RovTest(unittest.TestCase):
@@ -38,7 +49,7 @@ class RovTest(unittest.TestCase):
         self.assertEqual(s["invalid"][1][5], "unknown")  # holder check not known -> unknown
         self.assertEqual(s["invalid"][1][6], [1])  # feed not in the list dropped
         self.assertEqual(s["loose"], [["apnic", "IN", "exposed", 1, 0], ["apnic", "IN", "unannounced", 1, 1]])
-        self.assertEqual(s["alerts"], [["invalid", "apnic", 1], ["lost", "arin", 1]])
+        self.assertEqual(s["alerts"], [["forged", "apnic", 1], ["invalid", "apnic", 1], ["lost", "arin", 1]])
         self.assertEqual(s["rpki_as_of"], "2026-12-05T17:30:00+05:30")
 
     def test_wrong_run_refused(self):
@@ -51,8 +62,30 @@ class RovTest(unittest.TestCase):
         b = rov.asn_docs(LOOSE, ALERTS)
         a = b[64501 % 100]["64501"]
         self.assertEqual(a["loose"][0][:3], ["203.0.113.0/24", 26, "unannounced"])
-        self.assertEqual([x[0] for x in a["alerts"]], ["invalid"])  # the VRP holder gets the invalid alert too
+        self.assertEqual([x[0] for x in a["alerts"]], ["invalid", "forged"])  # the VRP holder gets the invalid alert too
         self.assertEqual(b[0]["64700"]["alerts"][0][0], "lost")
+        self.assertEqual(a["alerts"][0][7:], [[64501], []])   # ROA ASes other than the origin; no unknown upstream
+        self.assertEqual(a["alerts"][1][7:], [[], [64999]])
+        self.assertNotIn("names", a)   # no holder_names.json: no names
+
+    def test_holder_names(self):
+        b = rov.asn_docs(LOOSE, ALERTS, HOLDERS)
+        self.assertEqual(b[0]["64500"]["names"], {
+            "as": {"64500": ["Example Telecom", "rdap"], "64501": ["Example Ltd", "rex"]},
+            "prefix": {"192.0.2.0/24": ["Example Ltd", "rdap"]}})   # prefix -> its block's holder
+        # null name and unknown AS 64999 left out; a registry description keeps its src
+        self.assertEqual(b[0]["64700"]["names"], {"prefix": {"198.18.0.0/15": ["Mumbai", "rdap_descr"]}})
+        self.assertNotIn("names", b[1]["64601"])   # loose ROAs only, AS not in holder_names
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            self.assertIsNone(rov.load_holders(t))
+            self.assertIsNone(rov.load_holders(None))
+            (t / "holder_names.json").write_text(json.dumps({**HOLDERS, "schema_version": 2}))
+            self.assertIsNone(rov.load_holders(t))
+            (t / "holder_names.json").write_text(json.dumps({**HOLDERS, "blocks": None}))
+            self.assertIsNone(rov.load_holders(t))
+            (t / "holder_names.json").write_text(json.dumps(HOLDERS))
+            self.assertEqual(rov.load_holders(t)["asns"]["64500"]["name"], "Example Telecom")
 
     def test_loose_lists(self):
         d = rov.loose_docs(LOOSE, AS_OF)
@@ -82,14 +115,14 @@ class RovTest(unittest.TestCase):
 
     def test_alerts_doc(self):
         d = rov.alerts_doc(ALERTS)
-        self.assertEqual(d["open_by_rir"]["apnic"], {"open": 1, "asns": 2, "by_kind": {"invalid": 1}})
+        self.assertEqual(d["open_by_rir"]["apnic"], {"open": 2, "asns": 2, "by_kind": {"invalid": 1, "forged": 1}})
         self.assertNotIn("feed_names", d["events"][0])
         with self.assertRaises(ValueError):
             rov.check_alerts({**ALERTS, "events": [{**ALERTS["events"][0], "type": "odd"}]})
         with tempfile.TemporaryDirectory() as t:
             self.assertIsNone(rov.load_alerts(Path(t)))
             (Path(t) / "rov_alerts.json").write_text(json.dumps(ALERTS))
-            self.assertEqual(len(rov.load_alerts(Path(t))["open"]), 2)
+            self.assertEqual(len(rov.load_alerts(Path(t))["open"]), 3)
 
     def test_build_and_missing(self):
         with tempfile.TemporaryDirectory() as t:
@@ -105,6 +138,13 @@ class RovTest(unittest.TestCase):
             self.assertTrue(rov.build(work, out))
             self.assertEqual(len(list((out / "asn").glob("*.json"))), rov.BUCKETS)
             self.assertIn("64601", json.loads((out / "asn" / "1.json").read_text()))
+            self.assertNotIn("names", json.loads((out / "asn" / "0.json").read_text())["64500"])
+            (work / "holder_names.json").write_text("{not json")   # a bad optional file: built without names
+            self.assertTrue(rov.build(work, out))
+            (work / "holder_names.json").write_text(json.dumps(HOLDERS))
+            self.assertTrue(rov.build(work, out))
+            self.assertEqual(json.loads((out / "asn" / "0.json").read_text())["64500"]["names"]["as"]["64500"],
+                             ["Example Telecom", "rdap"])
             self.assertEqual(len(json.loads((out / "alerts.json").read_text())["events"]), 1)
             self.assertEqual(len(json.loads((out / "loose" / "apnic.json").read_text())["rows"]), 2)
             self.assertFalse((out / "routes").exists())   # no rov_routes.tsv.gz: no route blocks, the rest is built
