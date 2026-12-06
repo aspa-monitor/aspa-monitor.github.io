@@ -12,6 +12,7 @@ import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { showCustomers } from "./aspacustomers.js";
 import { FAN, renderFan } from "./aspafan.js";
+import { download, fanPng } from "./fanpng.js";
 import { whoisButton, wireWhois } from "./whois.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
@@ -391,7 +392,7 @@ function missingTable(asn, providers, seen) {
 
 /** The provider fan above the table (aspafan.js): providers from the ASPA, plus CAIDA providers our feeds saw that the
  *  ASPA leaves out (red), with a one-line key. */
-function providersFan(asn, providers, seen) {
+function providersFan(asn, providers, seen, registry) {
   const nodes = providers.map((p) => {
     if (!seen || !seen.byAsn.has(p)) return { asn: p, kind: "nodata" };
     return seen.byAsn.get(p) ? { asn: p, kind: "seen", share: seen.observed.get(p)?.share ?? 0 } : { asn: p, kind: "not-seen" };
@@ -401,20 +402,46 @@ function providersFan(asn, providers, seen) {
       nodes.push({ asn: o.asn, kind: "missing", share: o.share });
     }
   }
-  const svg = renderFan(asn, nodes);
+  const svg = renderFan(asn, nodes, { registry });
   if (!svg) return "";
-  const red = nodes.some((x) => x.kind === "missing");
-  const item = (cls, text) => `<span class="key-item"><span class="key-line ${cls}"></span>${text}</span>`;
-  return `${svg}<p class="muted small fan-key">${item("seen", "seen in our feeds (wider line: more routes)")}${
-    nodes.some((x) => x.kind === "not-seen") ? item("not-seen", "not seen") : ""}${
-    red ? item("missing", "seen, a CAIDA provider, not in the ASPA") : ""}</p>`;
+  const key = fanKey(nodes, svg);
+  const item = ([cls, text]) => `<span class="key-item"><span class="key-${cls === "box" ? "box" : "line"} ${cls}"></span>${text}</span>`;
+  return `${svg}<p class="muted small fan-key">${key.map(item).join("")}</p>`;
 }
 
-/** Fill the fan boxes' name lines (short AS names, cut to fit a box). */
+/** The fan's key as [kind, text] pairs, for the page and the PNG: only what the drawing shows. */
+function fanKey(nodes, svg) {
+  return [["seen", "seen in our feeds (wider line: more routes)"],
+    svg.includes('class="fan-box slim seen"') && ["box", "upright box: seen, under 5% (hover for name)"],
+    nodes.some((x) => x.kind === "not-seen") && ["not-seen", "amber: in the ASPA, not seen"],
+    nodes.some((x) => x.kind === "missing") && ["missing", "seen, a CAIDA provider, not in the ASPA"]].filter(Boolean);
+}
+
+/** Save the card's fan as a PNG (fanpng.js): title, drawing, key, RPKI line and counts, drawn in the browser. */
+async function saveFanPng(card, asn, registry, rpki) {
+  const name = shortName((await asName(Number(asn))).name || "");
+  const key = [...card.querySelectorAll(".fan-key .key-item")].map((k) => [
+    k.querySelector(".key-box") ? "box" : ["seen", "not-seen", "missing"].find((c) => k.querySelector(`.key-line.${c}`)) || "seen",
+    k.textContent.replace(" (hover for name)", "").trim()]);
+  const sum = card.querySelector(".prov-summary");
+  const counts = sum ? sum.textContent.split(" · ").map((t, i) => [t.trim(), i === 1 ? getComputedStyle(document.documentElement)
+    .getPropertyValue("--v-valid").trim() : ""]) : [];
+  const now = new Date(), opt = { timeZone: "Asia/Kolkata" };
+  const blob = await fanPng(card, { asn, name, registry: registry?.name, rpki, key, counts,
+    date: now.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", ...opt }) });
+  if (blob) download(blob, `aspa-AS${asn}-${now.toLocaleDateString("en-CA", opt)}.png`);
+}
+
+/** Fill the fan boxes' name lines (short AS names, cut to fit a box) and their tooltips (short name in full). */
 function fillFanNames(root) {
   for (const t of root.querySelectorAll(".fan-name[data-asn]")) {
     asName(Number(t.dataset.asn)).then(({ name }) => {
       if (name) t.textContent = clipName(shortName(name), Number(t.dataset.max) || FAN.nameMax);
+    });
+  }
+  for (const t of root.querySelectorAll(".aspa-fan title[data-asn]")) {
+    asName(Number(t.dataset.asn)).then(({ name }) => {
+      if (name) t.textContent = `AS${t.dataset.asn} ${shortName(name)}: ${t.dataset.tail}`;
     });
   }
 }
@@ -434,8 +461,8 @@ function providersTable(asn, providers, seen) {
   };
   const rows = providers.map((p) => ({ p, ...info(p) })).sort((a, b) => a.rank - b.rank || (b.share ?? 0) - (a.share ?? 0) || a.p - b.p);
   const nSeen = rows.filter((r) => r.rank === 0).length;
-  return `<p class="prov-summary"><strong>${int(providers.length)} authorised provider${providers.length === 1 ? "" : "s"}</strong>${seen
-    ? ` · <span class="seen-count">${int(nSeen)} seen in our feeds</span>${nSeen < providers.length ? ` · ${int(providers.length - nSeen)} not seen` : ""}` : ""}</p>
+  return `<p class="prov-summary"><strong>${int(providers.length)} authorised provider${providers.length === 1 ? "" : "s"} as per ASPA records</strong>${seen
+    ? ` · <span class="seen-count">${int(nSeen)} seen in our feeds</span>${nSeen < providers.length ? ` · ${int(providers.length - nSeen)} not seen by us` : ""}` : ""}</p>
     <table class="list stack prov-table"><thead><tr><th>Provider</th><th>In our feeds</th></tr></thead><tbody>${rows.map((r) =>
       `<tr class="${r.rank === 0 ? "is-seen" : r.rank === 1 ? "not-seen" : ""}"><td data-label="Provider">${asChip(r.p)}</td>
         <td data-label="In our feeds"><div class="seen-cell">${r.html}</div></td></tr>`).join("")}</tbody></table>`;
@@ -464,18 +491,24 @@ async function showAspa(asn) {
     const providers = [...new Set(current.map((r) => r.provider_asn))].sort((a, b) => a - b);
     // Was each provider seen as this AS's upstream in our own feeds? (aspa-validation's hygiene, same hour's data.)
     const seen = await seenProviders(asn);
-    const tas = [...new Set(current.map((r) => r.ta))].join(", ");
     const since = current.map((r) => r.first_seen).sort()[0];
     const as0 = providers.length === 1 && providers[0] === 0;
-    out.innerHTML = `<div class="aspa-card">
-      <div class="aspa-head">${asChipWhois(asn)} <span class="muted small">ASPA in the ${esc(tas)} RPKI · since ${esc(fmtDate(since))}</span></div>
+    const registry = (await registriesP)?.(asn) || null;
+    const fan = as0 ? "" : providersFan(asn, providers.filter((p) => p !== 0), seen, registry);
+    const taNames = [...new Set(current.map((r) => TA_NAMES[r.ta] || String(r.ta).toUpperCase()))].join(" and ");
+    const rpki = `ASPA record is under the ${taNames} RPKI hierarchy · since ${fmtDate(since)}`;
+    // With a fan, the AS's number, name, registry and WHOIS live in its box; without one, in the chip on top.
+    out.innerHTML = `<div class="aspa-card${fan ? " has-fan" : ""}">
+      ${fan ? `<button type="button" class="png-btn" title="Save this diagram as a PNG image">⤓ Save as PNG</button>`
+        : `<div class="aspa-head">${asChipWhois(asn)} <span class="muted small">${esc(rpki)}</span></div>`}
       ${isTier1(asn) ? `<p class="t1-note ${as0 ? "ok" : "warn"}">${as0
         ? `<strong>Tier 1:</strong> AS0 is what a Tier 1 network is expected to publish, since it buys no transit.`
         : `<strong>Tier 1:</strong> a Tier 1 network buys no transit, so its ASPA is expected to be AS0 only. This one lists
           providers; check whether they are really providers (paid transit) or peers.`}</p>` : ""}
       ${as0 ? `<p><strong>AS0 only:</strong> AS${esc(asn)} declares that it has no upstream providers, so any path where
         it appears to have a provider is invalid.</p>${seen ? missingTable(asn, [], seen) : ""}`
-        : `${providersFan(asn, providers.filter((p) => p !== 0), seen)}${providersTable(asn, providers.filter((p) => p !== 0), seen)}
+        : `${fan}${fan ? `<p class="muted small fan-rpki">${esc(rpki)} · click any AS for its WHOIS record</p>` : ""}${
+          providersTable(asn, providers.filter((p) => p !== 0), seen)}
           ${seen ? `<p class="muted small">"Seen": our ${int(seen.feeds)} RIS and RouteViews feeds saw at least one route that
             AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.
             <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>
@@ -485,6 +518,11 @@ async function showAspa(asn) {
     </div>`;
     fillChips(out);
     fillFanNames(out);
+    const png = out.querySelector(".png-btn");
+    png?.addEventListener("click", () => {
+      png.disabled = true;
+      saveFanPng(out.querySelector(".aspa-card"), asn, registry, rpki).finally(() => { png.disabled = false; });
+    });
     showCustomers(out.querySelector(".aspa-customers"), asn, asChip, fillChips);
   } catch (e) {
     out.innerHTML = `<p class="error">BGPKIT did not answer (${esc(e.message)}). Try again in a minute.</p>`;

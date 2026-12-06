@@ -16,13 +16,19 @@ const MAX_PARALLEL = 6;
 
 /**
  * The clearer half of a registered AS name, for tight spaces like graph boxes: "HANDLE - Organisation" becomes
- * "Organisation", and the backup list's trailing country code (", US") goes. Names in the older form without
- * " - " (e.g. "ASGARR Consortium GARR") stay as they are: guessing where the handle ends would cut real names.
+ * "Organisation", and the backup list's trailing country code (", US") goes. In the older form without " - "
+ * ("SEABONE-NET TELECOM ITALIA SPARKLE S.p.A.", "TWELVE99 Arelion Sweden AB") a first word that is clearly a handle
+ * goes too: capitals with a hyphen, or with a digit and 6+ characters, when two or more words follow. Anything else
+ * stays ("ASGARR Consortium GARR", "A1 Telekom Austria AG", "M247 Ltd"): guessing further would cut real names.
  */
 export function shortName(name) {
   let s = String(name || "").trim();
   const i = s.indexOf(" - ");
   if (i > 0 && s.slice(i + 3).trim()) s = s.slice(i + 3).trim();
+  else {
+    const m = s.match(/^([A-Z0-9]+(?:-[A-Z0-9]+)*)\s+(\S+\s+\S.*)$/);
+    if (m && (m[1].includes("-") || (/[0-9]/.test(m[1]) && m[1].length >= 6))) s = m[2];
+  }
   return s.replace(/,\s*[A-Z]{2}$/, "").trim() || String(name || "");
 }
 

@@ -158,15 +158,25 @@ export async function openWhois(asn) {
 }
 
 let wired = false;
-/** One click handler for every .whois-btn on the page, and every AS chip made clickable with whoisChip. */
+const WHOIS_TARGETS = ".whois-btn[data-whois], .whois-chip[data-whois], .aspa-fan [data-whois]";
+
+/** One click handler for every .whois-btn on the page, every AS chip made clickable with whoisChip, and every AS box
+ *  in a provider fan (SVG boxes, so Enter and Space open them too). */
 export function wireWhois() {
   if (wired) return;
   wired = true;
   document.addEventListener("click", (e) => {
-    const b = e.target.closest(".whois-btn[data-whois], .whois-chip[data-whois]");
+    const b = e.target.closest(WHOIS_TARGETS);
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();
+    openWhois(b.dataset.whois);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const b = e.target.closest?.(".aspa-fan [data-whois]");
+    if (!b) return;
+    e.preventDefault();
     openWhois(b.dataset.whois);
   });
 }

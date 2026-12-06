@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FAN, FAN2, FAN_V, fanLayout, fanLayout2, fanNodes, lineWidth, renderFan } from "../../site/assets/aspafan.js";
+import { FAN, FAN2, FAN_C, FAN_S, FAN_V, fanLayout, fanLayout2, fanLayoutSlim, fanNodes, fanPlan, lineWidth, renderFan }
+  from "../../site/assets/aspafan.js";
 
 test("seen first by share, then missing, then not seen", () => {
   const { shown, more } = fanNodes([
@@ -82,4 +83,82 @@ test("up to rowMax boxes: one row; more: two rows, top-row lines clear of the ne
       for (const b of near) assert.ok(cx <= b.x - 14 || cx >= b.x + b.w + 14, `n=${n} line at ${cx}`);
     }
   }
+});
+
+// AS9829's ASPA as of 2026-12-06: 13 seen (7 at 5% or more), 6 not seen.
+const AS9829 = [...[[9498, 0.35], [4755, 0.15], [174, 0.12], [55836, 0.098], [45489, 0.064], [6453, 0.062], [2914, 0.06],
+  [3491, 0.03], [1299, 0.023], [1273, 0.018], [6762, 0.015], [3257, 0.007], [5580, 0.002]]
+  .map(([asn, share]) => ({ asn, kind: "seen", share })),
+...[24029, 24457, 24470, 24508, 40009, 59200].map((asn) => ({ asn, kind: "not-seen" }))];
+const wide = (html) => html.match(/<svg class="aspa-fan h"[\s\S]*?<\/svg>/)[0];
+
+test("up to FAN_C.over providers: every one in a named box, no chips or upright boxes", () => {
+  const nodes = AS9829.slice(7, 19); // 6 seen, 6 not seen = 12
+  assert.equal(nodes.length, FAN_C.over);
+  assert.deepEqual(fanPlan(nodes), { named: nodes, chips: [], slim: [] });
+  assert.doesNotMatch(renderFan(1, nodes), /fan-box (chip|slim)/);
+});
+
+test("13 to 16 providers: not-seen ones become chips beside the AS box, sorted by ASN", () => {
+  const nodes = [...AS9829.slice(0, 10), ...AS9829.slice(13, 18)]; // 10 seen, 5 not seen
+  const plan = fanPlan(nodes);
+  assert.deepEqual(plan.chips.map((x) => x.asn), [24029, 24457, 24470, 24508, 40009]);
+  assert.equal(plan.slim.length, 0);
+  const h = wide(renderFan(1, nodes));
+  assert.equal((h.match(/class="fan-box chip not-seen"/g) || []).length, 5);
+  assert.equal((h.match(/class="chip-frame"/g) || []).length, 2);
+});
+
+test("more than 16: seen under 5% upright with their own lines; not seen upright too when the gaps have room", () => {
+  const plan = fanPlan(AS9829);
+  assert.deepEqual(plan.named.map((x) => x.asn), [9498, 4755, 174, 55836, 45489, 6453, 2914]);
+  assert.deepEqual(plan.slim.map((x) => x.asn), [3491, 1299, 1273, 6762, 3257, 5580, 24029, 24457, 24470, 24508, 40009, 59200]);
+  assert.equal(plan.chips.length, 0);
+  const h = wide(renderFan(9829, AS9829));
+  assert.equal((h.match(/class="fan-box slim seen"/g) || []).length, 6);
+  assert.equal((h.match(/class="fan-box slim not-seen"/g) || []).length, 6);
+  assert.equal((h.match(/class="fan-line /g) || []).length, 19); // one line per provider
+  assert.doesNotMatch(h, /more<\/text>/);
+  assert.match(h, /3\.0%/);
+});
+
+test("more than 16 and the gaps are full: not-seen ones fall back to chips", () => {
+  const many = [...AS9829, ...Array.from({ length: 8 }, (_, i) => ({ asn: 65000 + i, kind: "not-seen" }))];
+  const plan = fanPlan(many);
+  assert.equal(plan.slim.length, 6);
+  assert.equal(plan.chips.length, 14);
+});
+
+test("upright boxes do not overlap each other and keep clear of the named boxes' lines", () => {
+  for (const [T, count] of [[7, 12], [7, 18], [3, 14], [2, 9]]) {
+    const { width, boxes, slim } = fanLayoutSlim(T, count);
+    assert.equal(slim.length, count);
+    slim.forEach((b, i) => {
+      assert.ok(b.x >= 0 && b.x + b.w <= width, `T=${T} n=${count} box ${i} inside`);
+      if (i) assert.ok(b.x >= slim[i - 1].x + FAN_S.w + FAN_S.gx - 1e-9, `T=${T} n=${count} box ${i} overlaps`);
+      for (const t of boxes) {
+        const cx = t.x + t.w / 2;
+        assert.ok(cx <= b.x - 8 || cx >= b.x + b.w + 8, `T=${T} n=${count} line at ${cx} hits box ${i}`);
+      }
+    });
+  }
+});
+
+test("every AS box opens WHOIS, the AS's own included; '+N more' does not", () => {
+  const h = wide(renderFan(9829, AS9829));
+  const boxes = h.match(/<g class="fan-box [^"]*"[^>]*>/g);
+  for (const b of boxes) assert.match(b, /data-whois="\d+" tabindex="0" role="button"/);
+  assert.match(h, /<g class="fan-box cust" data-whois="9829"/);
+  const folded = renderFan(1, Array.from({ length: FAN.max + 2 }, (_, i) => ({ asn: i + 1, kind: "seen", share: 0.5 - i / 100 })));
+  assert.match(folded, /<g class="fan-box more"><rect/);
+});
+
+test("the AS box carries its name line and, where it fits, the registry tag", () => {
+  const html = renderFan(9829, AS9829, { registry: { name: "APNIC", nir: false } });
+  const h = wide(html), v = html.match(/<svg class="aspa-fan v"[\s\S]*?<\/svg>/)[0];
+  assert.match(h, /class="fan-reg"><rect[^>]*\/><text[^>]*>APNIC<\/text>/);
+  assert.match(h, /<text class="fan-name" data-asn="9829"/);
+  assert.match(v, /<rect x="2" y="396" width="100" height="62"[\s\S]*>APNIC</); // phone box: tag on a third line
+  assert.doesNotMatch(renderFan(9829, AS9829), /fan-reg/); // no registry known: no tag
+  assert.match(renderFan(1, AS9829.slice(0, 2), { registry: { name: "IRINN", nir: true } }), /class="fan-reg nir"/);
 });

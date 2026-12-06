@@ -612,17 +612,44 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 .fan-line { fill: none; stroke-linecap: round; }
 .fan-line.seen { stroke: var(--v-valid); opacity: 0.85; }
 .fan-line.missing { stroke: var(--v-invalid); opacity: 0.85; stroke-dasharray: 6 4; }
-.fan-line.not-seen, .fan-line.nodata { stroke: var(--muted); stroke-dasharray: 3 4; opacity: 0.7; }
-.fan-box.seen rect { stroke: var(--v-valid); }
-.fan-box.missing rect { stroke: var(--v-invalid); stroke-dasharray: 5 3; }
+.fan-line.not-seen { stroke: var(--warn); stroke-dasharray: 3 4; opacity: 0.9; }
+.fan-line.nodata { stroke: var(--muted); stroke-dasharray: 3 4; opacity: 0.7; }
+.fan-box.seen > rect { stroke: var(--v-valid); }
+.fan-box.missing > rect { stroke: var(--v-invalid); stroke-dasharray: 5 3; }
 .fan-box.missing .fan-sub { fill: var(--v-invalid); }
-.fan-box.more rect { stroke-dasharray: 3 3; }
-.fan-box.cust rect { fill: var(--chip); stroke: var(--accent); stroke-width: 1.5; }
+/* Not seen: amber, the portal's "worth a look" colour (listed in the ASPA, never seen in our feeds). */
+.fan-box.not-seen > rect { stroke: var(--warn); stroke-dasharray: 3 3; fill: color-mix(in srgb, var(--warn) 9%, var(--card)); }
+.fan-box.not-seen .fan-sub { fill: var(--warn); }
+.fan-box.nodata > rect, .fan-box.more > rect { stroke-dasharray: 3 3; }
+.fan-box.cust > rect { fill: var(--chip); stroke: var(--accent); stroke-width: 1.5; }
+/* Upright boxes (seen under 5%, or not seen, when providers are many) and not-seen chips beside the AS box. */
+.aspa-fan .slim .fan-asn { font-size: 10.5px; }
+.aspa-fan .slim .fan-sub { font-size: 10px; }
+.aspa-fan .chip .fan-asn { font-size: 11.5px; }
+.aspa-fan .chip-frame { fill: none; stroke: var(--warn); stroke-dasharray: 3 4; opacity: 0.6; }
+/* Registry tag in the AS box: same colours as .reg-tag. */
+.aspa-fan .fan-reg rect { fill: color-mix(in srgb, var(--accent-2) 16%, var(--card)); stroke: color-mix(in srgb, var(--accent-2) 55%, transparent); }
+.aspa-fan .fan-reg text { font-size: 9.5px; font-weight: 750; letter-spacing: 0.03em; fill: color-mix(in srgb, var(--accent-2) 75%, var(--fg)); }
+.aspa-fan .fan-reg.nir rect { fill: var(--accent-soft); stroke: color-mix(in srgb, var(--accent) 55%, transparent); }
+.aspa-fan .fan-reg.nir text { fill: var(--accent); }
+/* Every AS box opens its WHOIS record (whois.js): dotted ASN, accent outline on hover and keyboard focus. */
+.aspa-fan [data-whois] { cursor: pointer; outline: none; }
+.aspa-fan [data-whois] .fan-asn { text-decoration: underline dotted; text-underline-offset: 2px; }
+.aspa-fan [data-whois]:hover > rect, .aspa-fan [data-whois]:focus-visible > rect { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
+.aspa-fan .fan-box.cust[data-whois]:hover > rect, .aspa-fan .fan-box.cust[data-whois]:focus-visible > rect { fill: var(--accent-soft); }
 .fan-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; justify-content: center; margin-top: 0; }
 .key-item { white-space: nowrap; }
 .key-line { display: inline-block; width: 22px; height: 0; border-top: 4px solid var(--v-valid); margin-right: 6px; vertical-align: middle; }
-.key-line.not-seen { border-top: 2px dashed var(--muted); }
+.key-line.not-seen { border-top: 2px dashed var(--warn); }
 .key-line.missing { border-top: 3px dashed var(--v-invalid); }
+.key-box { display: inline-block; width: 8px; height: 16px; border: 1.5px solid var(--v-valid); border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+.fan-rpki { text-align: center; margin: 6px 0 10px; }
+/* Save as PNG (fanpng.js): a quiet button at the card's top right, above the fan. */
+.aspa-card.has-fan { position: relative; padding-top: 44px; }
+.aspa-card button.png-btn { position: absolute; top: 12px; right: 14px; font: inherit; font-size: 12.5px; font-weight: 600;
+  color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px;
+  box-shadow: none; transform: none; cursor: pointer; }
+.aspa-card button.png-btn:hover, .aspa-card button.png-btn:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
 
 /* WHOIS: small "WHOIS" button after an AS chip, and the pop-up panel (whois.js) */
 .asn-w { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
