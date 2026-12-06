@@ -600,6 +600,30 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 .miss-other summary { cursor: pointer; color: var(--muted); font-size: 0.9em; }
 .seen-badge.no { color: var(--muted); background: var(--chip); border: 1px solid var(--chip-line); }
 
+/* Provider fan above the providers table (aspafan.js). Scrolls sideways on phones, like the path graph. */
+.fan-wrap { overflow-x: auto; margin: 10px 0 4px; }
+.aspa-fan { display: block; margin: 0 auto; font-family: var(--sans, inherit); }
+.aspa-fan.v { display: none; }
+@media (max-width: 640px) { .aspa-fan.h { display: none; } .aspa-fan.v { display: block; } }
+.aspa-fan text { text-anchor: middle; fill: var(--fg); font-size: 11.5px; }
+.aspa-fan .fan-asn { font-family: var(--mono); font-weight: 700; font-size: 12.5px; fill: var(--accent); }
+.aspa-fan .fan-sub { fill: var(--muted); }
+.aspa-fan rect { fill: var(--card-2); stroke: var(--chip-line); stroke-width: 1; }
+.fan-line { fill: none; stroke-linecap: round; }
+.fan-line.seen { stroke: var(--v-valid); opacity: 0.85; }
+.fan-line.missing { stroke: var(--v-invalid); opacity: 0.85; stroke-dasharray: 6 4; }
+.fan-line.not-seen, .fan-line.nodata { stroke: var(--muted); stroke-dasharray: 3 4; opacity: 0.7; }
+.fan-box.seen rect { stroke: var(--v-valid); }
+.fan-box.missing rect { stroke: var(--v-invalid); stroke-dasharray: 5 3; }
+.fan-box.missing .fan-sub { fill: var(--v-invalid); }
+.fan-box.more rect { stroke-dasharray: 3 3; }
+.fan-box.cust rect { fill: var(--chip); stroke: var(--accent); stroke-width: 1.5; }
+.fan-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; justify-content: center; margin-top: 0; }
+.key-item { white-space: nowrap; }
+.key-line { display: inline-block; width: 22px; height: 0; border-top: 4px solid var(--v-valid); margin-right: 6px; vertical-align: middle; }
+.key-line.not-seen { border-top: 2px dashed var(--muted); }
+.key-line.missing { border-top: 3px dashed var(--v-invalid); }
+
 /* WHOIS: small "WHOIS" button after an AS chip, and the pop-up panel (whois.js) */
 .asn-w { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .whois-btn { display: inline-flex; align-items: center; justify-content: center; height: 22px; flex: none; padding: 0 7px;

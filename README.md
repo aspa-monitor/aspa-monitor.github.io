@@ -58,7 +58,9 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
 - `/aspa/` — ASPA statistics, interim: fetched live in the browser from the free [BGPKIT API](https://bgpkit.com/api)
   (`site/assets/aspa.js`, client in `site/assets/bgpkit.js`; the number of ASes with an ASPA, top invalid
   customer/provider pairs, and "ASPA Look Up" for any AS, whose providers are tagged "seen" or "not seen" as the AS's
-  upstream in this portal's own feeds, from aspa-validation's hygiene data; below them, "Seen in our feeds, not in the ASPA"
+  upstream in this portal's own feeds, from aspa-validation's hygiene data; above that table a provider fan
+  (`site/assets/aspafan.js`: the AS below its providers, line width = share of its upstream routes, red for CAIDA
+  providers seen but not in the ASPA, at most 8 boxes, a column on phones); below them, "Seen in our feeds, not in the ASPA"
   lists the upstreams our feeds saw that the ASPA leaves out, so the holder knows what to add: CAIDA providers first
   ("Add to ASPA", or "Add to ASPA?" when only a few feeds saw it), then upstreams CAIDA can't classify ("Check"), and
   peers or customers folded away since they usually need no entry; `notInAspa` in `site/assets/hygienedata.js`).

@@ -11,6 +11,7 @@ import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { showCustomers } from "./aspacustomers.js";
+import { FAN, renderFan } from "./aspafan.js";
 import { whoisButton, wireWhois } from "./whois.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
@@ -388,6 +389,36 @@ function missingTable(asn, providers, seen) {
       short-lived or leaked path, so check it before adding.</p>`;
 }
 
+/** The provider fan above the table (aspafan.js): providers from the ASPA, plus CAIDA providers our feeds saw that the
+ *  ASPA leaves out (red), with a one-line key. */
+function providersFan(asn, providers, seen) {
+  const nodes = providers.map((p) => {
+    if (!seen || !seen.byAsn.has(p)) return { asn: p, kind: "nodata" };
+    return seen.byAsn.get(p) ? { asn: p, kind: "seen", share: seen.observed.get(p)?.share ?? 0 } : { asn: p, kind: "not-seen" };
+  });
+  if (seen) {
+    for (const o of notInAspa(seen.all, providers, (a) => seen.rs?.has(String(a)), isTier1).add) {
+      nodes.push({ asn: o.asn, kind: "missing", share: o.share });
+    }
+  }
+  const svg = renderFan(asn, nodes);
+  if (!svg) return "";
+  const red = nodes.some((x) => x.kind === "missing");
+  const item = (cls, text) => `<span class="key-item"><span class="key-line ${cls}"></span>${text}</span>`;
+  return `${svg}<p class="muted small fan-key">${item("seen", "seen in our feeds (wider line: more routes)")}${
+    nodes.some((x) => x.kind === "not-seen") ? item("not-seen", "not seen") : ""}${
+    red ? item("missing", "seen, a CAIDA provider, not in the ASPA") : ""}</p>`;
+}
+
+/** Fill the fan boxes' name lines (short AS names, cut to fit a box). */
+function fillFanNames(root) {
+  for (const t of root.querySelectorAll(".fan-name[data-asn]")) {
+    asName(Number(t.dataset.asn)).then(({ name }) => {
+      if (name) t.textContent = clipName(shortName(name), FAN.nameMax);
+    });
+  }
+}
+
 /** The providers of an ASPA as a table: provider, and whether our feeds saw it as the AS's upstream (with how much). */
 function providersTable(asn, providers, seen) {
   const share = shareText;
@@ -444,7 +475,7 @@ async function showAspa(asn) {
           providers; check whether they are really providers (paid transit) or peers.`}</p>` : ""}
       ${as0 ? `<p><strong>AS0 only:</strong> AS${esc(asn)} declares that it has no upstream providers, so any path where
         it appears to have a provider is invalid.</p>${seen ? missingTable(asn, [], seen) : ""}`
-        : `${providersTable(asn, providers.filter((p) => p !== 0), seen)}
+        : `${providersFan(asn, providers.filter((p) => p !== 0), seen)}${providersTable(asn, providers.filter((p) => p !== 0), seen)}
           ${seen ? `<p class="muted small">"Seen": our ${int(seen.feeds)} RIS and RouteViews feeds saw at least one route that
             AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.
             <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>
@@ -453,6 +484,7 @@ async function showAspa(asn) {
       <p class="muted small"><a href="${RADAR}${esc(asn)}" target="_blank" rel="noopener">Check paths through AS${esc(asn)} on Cloudflare Radar →</a></p>
     </div>`;
     fillChips(out);
+    fillFanNames(out);
     showCustomers(out.querySelector(".aspa-customers"), asn, asChip, fillChips);
   } catch (e) {
     out.innerHTML = `<p class="error">BGPKIT did not answer (${esc(e.message)}). Try again in a minute.</p>`;
