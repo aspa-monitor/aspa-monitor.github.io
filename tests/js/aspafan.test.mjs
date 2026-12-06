@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FAN, FAN_V, fanLayout, fanNodes, lineWidth, renderFan } from "../../site/assets/aspafan.js";
+import { FAN, FAN2, FAN_V, fanLayout, fanLayout2, fanNodes, lineWidth, renderFan } from "../../site/assets/aspafan.js";
 
 test("seen first by share, then missing, then not seen", () => {
   const { shown, more } = fanNodes([
@@ -56,4 +56,30 @@ test("the phone column fits its width and stacks boxes without overlap", () => {
     assert.ok(x >= FAN_V.custW && x + FAN.boxW <= FAN_V.width);
     if (i) assert.ok(y - ys[i - 1][1] >= FAN.boxH);
   });
+});
+
+test("folding into +N more drops the smallest seen providers, never missing or not-seen ones", () => {
+  const nodes = [...Array.from({ length: FAN.max }, (_, i) => ({ asn: i + 1, kind: "seen", share: (i + 1) / 100 })),
+    { asn: 900, kind: "missing", share: 0.0001 }, { asn: 901, kind: "not-seen" }];
+  const { shown, more } = fanNodes(nodes);
+  assert.equal(shown.length + 1, FAN.max);
+  assert.equal(more, 3);
+  assert.deepEqual(shown.slice(-2).map((n) => n.asn), [900, 901]);
+  assert.equal(shown[0].asn, FAN.max); // the biggest share stays
+});
+
+test("up to rowMax boxes: one row; more: two rows, top-row lines clear of the near row", () => {
+  const one = renderFan(1, Array.from({ length: FAN.rowMax }, (_, i) => ({ asn: i + 1, kind: "seen", share: 0.1 })));
+  assert.equal(new Set([...one.match(/<svg class="aspa-fan h"[\s\S]*?<\/svg>/)[0].matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="106"/g)].map((m) => m[1])).size, 1);
+  for (let n = FAN.rowMax + 1; n <= FAN.max; n++) {
+    const { width, boxes } = fanLayout2(n);
+    const top = boxes.filter((b) => b.y === FAN.top), near = boxes.filter((b) => b.y !== FAN.top);
+    assert.equal(top.length + near.length, n);
+    assert.ok(near.length < top.length && width <= 940);
+    for (const b of boxes) assert.ok(b.x >= 0 && b.x + b.w <= width);
+    for (const t of top) { // each top line drops straight down at the box centre: at least 14 px from any near box
+      const cx = t.x + t.w / 2;
+      for (const b of near) assert.ok(cx <= b.x - 14 || cx >= b.x + b.w + 14, `n=${n} line at ${cx}`);
+    }
+  }
 });

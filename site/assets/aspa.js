@@ -414,7 +414,7 @@ function providersFan(asn, providers, seen) {
 function fillFanNames(root) {
   for (const t of root.querySelectorAll(".fan-name[data-asn]")) {
     asName(Number(t.dataset.asn)).then(({ name }) => {
-      if (name) t.textContent = clipName(shortName(name), FAN.nameMax);
+      if (name) t.textContent = clipName(shortName(name), Number(t.dataset.max) || FAN.nameMax);
     });
   }
 }
