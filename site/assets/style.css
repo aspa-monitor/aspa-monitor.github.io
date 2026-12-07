@@ -127,6 +127,8 @@ form.lookup {
 }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.8em; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .field.grow { flex: 1 1 320px; }
+.field { min-width: 0; max-width: 100%; } /* a long option (the source list) must not push the form past a phone screen */
+.field select { max-width: 100%; text-overflow: ellipsis; }
 input, select, button {
   font: inherit; font-size: 15px; text-transform: none; letter-spacing: normal;
   padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card-2); color: var(--fg);
@@ -595,6 +597,19 @@ table.prov-table tr.not-seen td:first-child { box-shadow: inset 3px 0 0 var(--ch
 table.prov-table tr.is-ixrs td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 table.prov-table tr.is-missing td:first-child { box-shadow: inset 3px 0 0 var(--v-invalid); }
 table.miss-table td:first-child { width: 34%; }
+/* Phones: the provider cell takes the card's whole width (not the desktop column share), the status bar runs down the
+   card's left edge instead of over the cell's label, and the providers table (not the "seen, not in the ASPA" one) drops
+   its two labels: chip, then badge. */
+@media (max-width: 640px) {
+  table.list.prov-table tr td:first-child, table.miss-table td:first-child { width: auto; box-shadow: none; }
+  table.prov-table tr { border-left: 3px solid transparent; }
+  table.prov-table tr.is-seen { border-left-color: var(--v-valid); }
+  table.prov-table tr.not-seen { border-left-color: var(--chip-line); }
+  table.prov-table tr.is-ixrs { border-left-color: var(--warn); }
+  table.prov-table tr.is-missing { border-left-color: var(--v-invalid); }
+  table.list.stack.prov-table:not(.miss-table) td::before { content: none; }
+  table.list.stack.prov-table:not(.miss-table) td + td { padding-top: 6px; }
+}
 h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 .miss-other { margin: 10px 0; }
 .miss-other summary { cursor: pointer; color: var(--muted); font-size: 0.9em; }
