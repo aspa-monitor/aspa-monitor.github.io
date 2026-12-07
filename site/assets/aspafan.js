@@ -10,7 +10,8 @@
  * - more than FAN_S.over: seen providers under FAN_S.minShare keep their own line but get a narrow upright box with
  *   no name (ASN and share), in the gaps under one row of named boxes; not-seen ones join them upright when the gaps
  *   have room for all, else they stay chips.
- * Phones get one column with every provider named. Every AS box (the AS's own too) carries data-whois: a click opens
+ * Phones get one column with every provider (no "+N more"); past FAN_V.over providers, seen ones under 5% and not-seen
+ * ones get one-line boxes without a name. Every AS box (the AS's own too) carries data-whois: a click opens
  * its WHOIS record (whois.js).
  */
 
@@ -105,13 +106,35 @@ export function fanLayoutSlim(T, count) {
   return { width, height: custY + FAN.custH + 4, boxes, slim, sy, custY };
 }
 
-/** Phones: the AS on the left, the providers in a column on the right (FAN_V.width fits a 305 px card). */
-export const FAN_V = { width: 300, custW: 100, gap: 8 };
+/** Phones: the AS on the left, every provider in a column on the right (FAN_V.width fits a 305 px card). Past
+ *  `over` providers, seen ones under FAN_S.minShare and not-seen ones get one-line boxes (lineH tall). */
+export const FAN_V = { width: 300, custW: 100, boxW: 120, gap: 8, over: 12, lineH: 26, lineGap: 6 };
 
-/** Positions for one orientation: provider boxes [{x, y}], the AS box, and each line's start, end and bend. */
-function geometry(n, vertical) {
-  const { boxW, boxH, custH } = FAN;
-  if (!vertical && n > FAN.rowMax) {
+/** The phone column: [{node, line}] in drawing order. Up to FAN_V.over providers: all full boxes (fanNodes order);
+ *  more: full boxes for 5%+ and missing, then one-line boxes for seen under 5% (by share), then not seen (by ASN). */
+export function phoneColumn(nodes) {
+  if (nodes.length <= FAN_V.over) return fanNodes(nodes, Infinity).shown.map((node) => ({ node, line: false }));
+  const full = nodes.filter((x) => x.kind === "missing" || (x.kind === "seen" && (x.share ?? 0) >= FAN_S.minShare));
+  const small = nodes.filter((x) => x.kind === "seen" && (x.share ?? 0) < FAN_S.minShare)
+    .sort((a, b) => (b.share ?? 0) - (a.share ?? 0) || a.asn - b.asn);
+  return [...fanNodes(full, Infinity).shown.map((node) => ({ node, line: false })),
+    ...[...small, ...nodes.filter(quiet).sort((a, b) => a.asn - b.asn)].map((node) => ({ node, line: true }))];
+}
+
+/** Two lines of at most `per` characters for a name, cut at word breaks; the second ends in "…" if the name is longer. */
+export function splitName(name, per) {
+  const s = String(name || "").trim();
+  if (s.length <= per) return [s, ""];
+  const at = (t, max) => { const i = t.lastIndexOf(" ", max); return i >= max / 2 ? i : max; };
+  const cut = at(s, per), rest = s.slice(cut).trim();
+  if (rest.length <= per) return [s.slice(0, cut).trim(), rest];
+  return [s.slice(0, cut).trim(), `${rest.slice(0, at(rest, per - 1)).replace(/[\s,.;:&(\-]+$/, "")}…`];
+}
+
+/** Wide-screen positions: provider boxes [{x, y, w}], the AS box, and each line's path. */
+function geometry(n) {
+  const { boxW, boxH } = FAN;
+  if (n > FAN.rowMax) {
     const { width, height, boxes, nearY, custY } = fanLayout2(n);
     const cx = width / 2, custX = (width - FAN.custW) / 2;
     const order = boxes.map((b, i) => [b.x + b.w / 2, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
@@ -126,7 +149,7 @@ function geometry(n, vertical) {
           : `M${sx} ${custY} C${sx} ${bend} ${px} ${bend} ${px} ${nearY + boxH}`;
       } };
   }
-  if (!vertical) {
+  {
     const { width, height, xs, custX, custY } = fanLayout(n);
     const cx = width / 2, spread = Math.min(FAN.custW - 40, n * 14); // lines leave the AS box side by side
     const mid = (FAN.top + boxH + custY) / 2;
@@ -136,15 +159,6 @@ function geometry(n, vertical) {
         return `M${sx.toFixed(1)} ${custY} C${sx.toFixed(1)} ${mid} ${px} ${mid} ${px} ${FAN.top + boxH}`;
       } };
   }
-  const { width, custW, gap } = FAN_V;
-  const height = Math.max(n * (boxH + gap) - gap, custH) + 4;
-  const bx = width - boxW - 2, custY = (height - custH) / 2, mid = (custW + 2 + bx) / 2;
-  const spread = Math.min(custH - 12, n * 4);
-  return { width, height, cust: { x: 2, y: custY, w: custW }, boxes: Array.from({ length: n }, (_, i) => ({ x: bx, y: 2 + i * (boxH + gap), w: boxW })),
-    line: (i) => {
-      const sy = n > 1 ? height / 2 - spread / 2 + (spread * i) / (n - 1) : height / 2, ey = 2 + i * (boxH + gap) + boxH / 2;
-      return `M${custW + 2} ${sy.toFixed(1)} C${mid} ${sy.toFixed(1)} ${mid} ${ey} ${bx} ${ey}`;
-    } };
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -168,9 +182,9 @@ export function renderFan(asn, nodes, opts = {}) {
   if (!shown.length) return "";
   const plan = fanPlan(nodes);
   const h = plan.chips.length || plan.slim.length
-    ? (() => { const m = fanNodes(plan.named); return fanSvg(asn, m.shown, m.more, false, { ...opts, chips: plan.chips, slim: plan.slim }); })()
-    : fanSvg(asn, shown, more, false, opts);
-  return `<div class="fan-wrap">${h}${fanSvg(asn, shown, more, true, opts)}</div>`;
+    ? (() => { const m = fanNodes(plan.named); return fanSvg(asn, m.shown, m.more, { ...opts, chips: plan.chips, slim: plan.slim }); })()
+    : fanSvg(asn, shown, more, opts);
+  return `<div class="fan-wrap">${h}${phoneSvg(asn, nodes, opts)}</div>`;
 }
 
 function namedBox(node, { x, y, w }) {
@@ -178,7 +192,7 @@ function namedBox(node, { x, y, w }) {
   return `<g class="fan-box ${node.kind}" ${whois(node.asn)}>${tip(node)}
       <rect x="${x}" y="${y}" width="${w}" height="${FAN.boxH}" rx="8"/>
       <text class="fan-asn" x="${mx}" y="${y + 17}">AS${esc(node.asn)}</text>
-      <text class="fan-name" data-asn="${esc(node.asn)}" data-max="${Math.floor(w / 7)}" x="${mx}" y="${y + 33}"></text>
+      <text class="fan-name" data-asn="${esc(node.asn)}" data-max="${Math.floor(w / 7)}" data-w="${w - 10}" x="${mx}" y="${y + 33}"></text>
       <text class="fan-sub" x="${mx}" y="${y + 49}">${esc(SUB[node.kind](node))}</text></g>`;
 }
 
@@ -230,10 +244,10 @@ function chipGroups(chips, cust, size) {
   return { dx, svg: `<path class="fan-line not-seen" d="${path.trim()}" stroke-width="1.5"/>${group(left, fl)}${group(right, fr)}` };
 }
 
-function fanSvg(asn, shown, more, vertical, opts = {}) {
+function fanSvg(asn, shown, more, opts = {}) {
   const chips = opts.chips || [], slim = opts.slim || [];
   const n = shown.length + (more ? 1 : 0);
-  let { width, height, cust, boxes: pos, line } = geometry(n, vertical);
+  let { width, height, cust, boxes: pos, line } = geometry(n);
   let slimSvg = "";
   if (slim.length) {
     const g = fanLayoutSlim(n, slim.length);
@@ -271,7 +285,48 @@ function fanSvg(asn, shown, more, vertical, opts = {}) {
       <text class="fan-asn" x="${x + w / 2}" y="${y + 26}">+${more} more</text>
       <text class="fan-sub" x="${x + w / 2}" y="${y + 43}">in the table</text></g>`);
   }
-  return `<svg class="aspa-fan ${vertical ? "v" : "h"}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"
+  return `<svg class="aspa-fan h" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"
     role="group" aria-label="AS${esc(asn)} and the providers in its ASPA">${chipSvg}<g transform="translate(${dx} 0)">${slimSvg}${
     lines.join("")}${boxes.join("")}${custBox(asn, cust, opts.registry)}</g></svg>`;
+}
+
+/** One-line box (phones): ASN on the left, share or "not seen" on the right, no name. */
+function lineBox(node, x, y, w) {
+  const sub = node.kind === "seen" ? pct(node.share) : SUB[node.kind](node);
+  return `<g class="fan-box pline ${node.kind}" ${whois(node.asn)}>${tip(node)}
+      <rect x="${x}" y="${y}" width="${w}" height="${FAN_V.lineH}" rx="6"/>
+      <text class="fan-asn" x="${x + 7}" y="${y + 17}">AS${esc(node.asn)}</text>
+      <text class="fan-sub" x="${x + w - 7}" y="${y + 17}">${esc(sub)}</text></g>`;
+}
+
+/** The phone drawing: the AS box on the left (number, name on two lines, registry tag), every provider in a column. */
+function phoneSvg(asn, nodes, opts = {}) {
+  const { width, custW, boxW, gap, lineH, lineGap } = FAN_V, { boxH } = FAN;
+  const col = phoneColumn(nodes), bx = width - boxW - 2;
+  let y = 2;
+  const items = col.map(({ node, line }) => {
+    const it = { node, line, y, h: line ? lineH : boxH };
+    y += it.h + (line ? lineGap : gap);
+    return it;
+  });
+  const colH = y - (items.at(-1)?.line ? lineGap : gap);
+  const reg = opts.registry?.name, custH = reg ? 78 : 60;
+  const height = Math.max(colH, custH) + 4, custY = (height - custH) / 2, mid = (custW + 2 + bx) / 2;
+  const spread = Math.min(custH - 14, items.length * 4);
+  const lines = items.map(({ node, y: by, h }, i) => {
+    const sy = items.length > 1 ? custY + custH / 2 - spread / 2 + (spread * i) / (items.length - 1) : custY + custH / 2;
+    const ey = by + h / 2, w = node.kind === "seen" || node.kind === "missing" ? lineWidth(node.share) : 1.5;
+    return `<path class="fan-line ${node.kind}" d="M${custW + 2} ${sy.toFixed(1)} C${mid} ${sy.toFixed(1)} ${mid} ${ey} ${bx} ${ey}" stroke-width="${w.toFixed(1)}"/>`;
+  });
+  const boxes = items.map(({ node, line, y: by }) => (line ? lineBox(node, bx, by, boxW) : namedBox(node, { x: bx, y: by, w: boxW })));
+  const cx = 2 + custW / 2, tw = reg ? reg.length * 6.4 + 14 : 0;
+  const cust = `<g class="fan-box cust" ${whois(asn)}><title>AS${esc(asn)} · click for WHOIS</title>
+      <rect x="2" y="${custY}" width="${custW}" height="${custH}" rx="8"/>
+      <text class="fan-asn" x="${cx}" y="${custY + 18}">AS${esc(asn)}</text>
+      <text class="fan-name" data-asn="${esc(asn)}" data-split="17" data-w="${custW - 10}" x="${cx}" y="${custY + 33}"></text>
+      <text class="fan-name fan-name2" x="${cx}" y="${custY + 47}"></text>${reg ? `
+      <g class="fan-reg${opts.registry.nir ? " nir" : ""}"><rect x="${(cx - tw / 2).toFixed(1)}" y="${custY + 55}" width="${tw.toFixed(1)}"
+        height="16" rx="8"/><text x="${cx}" y="${custY + 67}">${esc(reg)}</text></g>` : ""}</g>`;
+  return `<svg class="aspa-fan v" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"
+    role="group" aria-label="AS${esc(asn)} and the providers in its ASPA">${lines.join("")}${boxes.join("")}${cust}</svg>`;
 }

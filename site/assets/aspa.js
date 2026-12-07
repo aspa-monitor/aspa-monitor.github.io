@@ -11,7 +11,7 @@ import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { showCustomers } from "./aspacustomers.js";
-import { FAN, renderFan } from "./aspafan.js";
+import { FAN, renderFan, splitName } from "./aspafan.js";
 import { download, fanPng } from "./fanpng.js";
 import { whoisButton, wireWhois } from "./whois.js";
 
@@ -405,14 +405,17 @@ function providersFan(asn, providers, seen, registry) {
   const svg = renderFan(asn, nodes, { registry });
   if (!svg) return "";
   const key = fanKey(nodes, svg);
-  const item = ([cls, text]) => `<span class="key-item"><span class="key-${cls === "box" ? "box" : "line"} ${cls}"></span>${text}</span>`;
+  const item = ([cls, text, only]) => `<span class="key-item${only ? ` key-${only}` : ""}"><span class="key-${cls === "box" ? "box" : "line"} ${
+    cls}"></span>${text}</span>`;
   return `${svg}<p class="muted small fan-key">${key.map(item).join("")}</p>`;
 }
 
-/** The fan's key as [kind, text] pairs, for the page and the PNG: only what the drawing shows. */
+/** The fan's key as [kind, text, only] for the page and the PNG: only what the drawing shows; only "h" or "v" is an entry
+ * for the wide or the phone drawing alone. */
 function fanKey(nodes, svg) {
   return [["seen", "seen in our feeds (wider line: more routes)"],
-    svg.includes('class="fan-box slim seen"') && ["box", "upright box: seen, under 5% (hover for name)"],
+    svg.includes('class="fan-box slim seen"') && ["box", "upright box: seen, under 5% (hover for name)", "h"],
+    svg.includes('class="fan-box pline seen"') && ["box", "small box: seen, under 5% (tap for WHOIS)", "v"],
     nodes.some((x) => x.kind === "not-seen") && ["not-seen", "amber: in the ASPA, not seen"],
     nodes.some((x) => x.kind === "missing") && ["missing", "seen, a CAIDA provider, not in the ASPA"]].filter(Boolean);
 }
@@ -420,7 +423,7 @@ function fanKey(nodes, svg) {
 /** Save the card's fan as a PNG (fanpng.js): title, drawing, key, RPKI line and counts, drawn in the browser. */
 async function saveFanPng(card, asn, registry, rpki) {
   const name = shortName((await asName(Number(asn))).name || "");
-  const key = [...card.querySelectorAll(".fan-key .key-item")].map((k) => [
+  const key = [...card.querySelectorAll(".fan-key .key-item:not(.key-v)")].map((k) => [
     k.querySelector(".key-box") ? "box" : ["seen", "not-seen", "missing"].find((c) => k.querySelector(`.key-line.${c}`)) || "seen",
     k.textContent.replace(" (hover for name)", "").trim()]);
   const sum = card.querySelector(".prov-summary");
@@ -432,11 +435,37 @@ async function saveFanPng(card, asn, registry, rpki) {
   if (blob) download(blob, `aspa-AS${asn}-${now.toLocaleDateString("en-CA", opt)}.png`);
 }
 
+/** Cut a drawn name further until it fits w px (wide capitals); a hidden drawing measures 0 and keeps the cut by count. */
+function fitText(t, full, w) {
+  if (!w || !t.getComputedTextLength) return;
+  let n = t.textContent.replace(/…$/, "").length;
+  while (n > 3 && t.getComputedTextLength() > w) t.textContent = clipName(full, --n);
+}
+
+/** Make a drawn line's font smaller (down to 8.5 px) until it fits w px: the phone AS box's two name lines. */
+function shrinkText(t, w) {
+  const len = t?.getComputedTextLength?.();
+  if (!w || !len || len <= w) return;
+  const px = parseFloat(getComputedStyle(t).fontSize);
+  t.style.fontSize = `${Math.max(8.5, Math.floor((px * w * 10) / len) / 10)}px`;
+}
+
 /** Fill the fan boxes' name lines (short AS names, cut to fit a box) and their tooltips (short name in full). */
 function fillFanNames(root) {
   for (const t of root.querySelectorAll(".fan-name[data-asn]")) {
     asName(Number(t.dataset.asn)).then(({ name }) => {
-      if (name) t.textContent = clipName(shortName(name), Number(t.dataset.max) || FAN.nameMax);
+      if (!name) return;
+      if (t.dataset.split) { // the phone AS box: the name on two lines
+        const [a, b] = splitName(shortName(name), Number(t.dataset.split));
+        t.textContent = a;
+        const next = t.nextElementSibling;
+        if (next?.classList.contains("fan-name2")) next.textContent = b;
+        for (const line of [t, next]) shrinkText(line, Number(t.dataset.w));
+      } else {
+        const full = shortName(name);
+        t.textContent = clipName(full, Number(t.dataset.max) || FAN.nameMax);
+        fitText(t, full, Number(t.dataset.w));
+      }
     });
   }
   for (const t of root.querySelectorAll(".aspa-fan title[data-asn]")) {

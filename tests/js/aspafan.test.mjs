@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FAN, FAN2, FAN_C, FAN_S, FAN_V, fanLayout, fanLayout2, fanLayoutSlim, fanNodes, fanPlan, lineWidth, renderFan }
+import { FAN, FAN2, FAN_C, FAN_S, FAN_V, fanLayout, fanLayout2, fanLayoutSlim, fanNodes, fanPlan, lineWidth, phoneColumn,
+  renderFan, splitName }
   from "../../site/assets/aspafan.js";
 
 test("seen first by share, then missing, then not seen", () => {
@@ -51,10 +52,10 @@ test("the phone column fits its width and stacks boxes without overlap", () => {
   const nodes = Array.from({ length: FAN.max }, (_, i) => ({ asn: i + 1, kind: "seen", share: 0.1 }));
   const v = renderFan(1, nodes).match(/<svg class="aspa-fan v"[\s\S]*?<\/svg>/)[0];
   assert.match(v, new RegExp(`width="${FAN_V.width}"`));
-  const ys = [...v.matchAll(new RegExp(`<rect x="([\\d.]+)" y="([\\d.]+)" width="${FAN.boxW}"`, "g"))].map((m) => [+m[1], +m[2]]);
+  const ys = [...v.matchAll(new RegExp(`<rect x="([\\d.]+)" y="([\\d.]+)" width="${FAN_V.boxW}"`, "g"))].map((m) => [+m[1], +m[2]]);
   assert.equal(ys.length, FAN.max);
   ys.forEach(([x, y], i) => {
-    assert.ok(x >= FAN_V.custW && x + FAN.boxW <= FAN_V.width);
+    assert.ok(x >= FAN_V.custW && x + FAN_V.boxW <= FAN_V.width);
     if (i) assert.ok(y - ys[i - 1][1] >= FAN.boxH);
   });
 });
@@ -158,7 +159,46 @@ test("the AS box carries its name line and, where it fits, the registry tag", ()
   const h = wide(html), v = html.match(/<svg class="aspa-fan v"[\s\S]*?<\/svg>/)[0];
   assert.match(h, /class="fan-reg"><rect[^>]*\/><text[^>]*>APNIC<\/text>/);
   assert.match(h, /<text class="fan-name" data-asn="9829"/);
-  assert.match(v, /<rect x="2" y="396" width="100" height="62"[\s\S]*>APNIC</); // phone box: tag on a third line
+  assert.match(v, /<rect x="2" y="[\d.]+" width="100" height="78"[\s\S]*class="fan-reg"[\s\S]*>APNIC</); // phone: own line
   assert.doesNotMatch(renderFan(9829, AS9829), /fan-reg/); // no registry known: no tag
   assert.match(renderFan(1, AS9829.slice(0, 2), { registry: { name: "IRINN", nir: true } }), /class="fan-reg nir"/);
+});
+
+const phone = (html) => html.match(/<svg class="aspa-fan v"[\s\S]*?<\/svg>/)[0];
+
+test("phones: every provider is drawn, never '+N more'", () => {
+  const v = phone(renderFan(9829, AS9829));
+  assert.doesNotMatch(v, /more<\/text>/);
+  assert.equal((v.match(/<g class="fan-box (seen|not-seen|pline)[^"]*"/g) || []).length, 19);
+  assert.equal((v.match(/class="fan-line /g) || []).length, 19);
+  const many = Array.from({ length: 40 }, (_, i) => ({ asn: i + 1, kind: "seen", share: 0.02 }));
+  assert.equal((phone(renderFan(1, many)).match(/class="fan-line /g) || []).length, 40);
+});
+
+test("phones past 12 providers: 5%+ in full boxes, then under 5% by share, then not seen by ASN, in one-line boxes", () => {
+  const col = phoneColumn(AS9829);
+  assert.deepEqual(col.filter((c) => !c.line).map((c) => c.node.asn), [9498, 4755, 174, 55836, 45489, 6453, 2914]);
+  assert.deepEqual(col.filter((c) => c.line).map((c) => c.node.asn),
+    [3491, 1299, 1273, 6762, 3257, 5580, 24029, 24457, 24470, 24508, 40009, 59200]);
+  const v = phone(renderFan(9829, AS9829));
+  assert.equal((v.match(/class="fan-box pline seen"/g) || []).length, 6);
+  assert.equal((v.match(/class="fan-box pline not-seen"/g) || []).length, 6);
+  const ys = [...v.matchAll(/<rect x="178" y="([\d.]+)" width="120" height="(\d+)"/g)].map((m) => [+m[1], +m[2]]);
+  assert.equal(ys.length, 19);
+  ys.forEach(([y, h], i) => { if (i) assert.ok(y >= ys[i - 1][0] + ys[i - 1][1] + 6 - 1e-9, `box ${i} overlaps`); });
+});
+
+test("phones up to 12 providers: full boxes for all, as before", () => {
+  const nodes = AS9829.slice(7, 19);
+  assert.ok(phoneColumn(nodes).every((c) => !c.line));
+  assert.doesNotMatch(phone(renderFan(1, nodes)), /pline/);
+});
+
+test("the phone AS box splits its name over two lines at a word break", () => {
+  assert.deepEqual(splitName("National Internet Backbone", 17), ["National Internet", "Backbone"]);
+  assert.deepEqual(splitName("BHARTI Airtel Ltd.", 17), ["BHARTI Airtel", "Ltd."]);
+  assert.deepEqual(splitName("Cogent", 17), ["Cogent", ""]);
+  assert.deepEqual(splitName("Bharat Sanchar Nigam Limited Telecom Services", 17), ["Bharat Sanchar", "Nigam Limited…"]);
+  assert.deepEqual(splitName("Supercalifragilisticexpialidocious", 10), ["Supercalif", "ragilisti…"]);
+  assert.match(phone(renderFan(9829, AS9829)), /data-split="17"[\s\S]*class="fan-name fan-name2"/);
 });
