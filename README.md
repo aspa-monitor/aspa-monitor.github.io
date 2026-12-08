@@ -55,25 +55,34 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   AS names are fetched live in the browser from the RIPEstat `as-overview` API (8 s timeout), cached in `localStorage`
   for 7 days. If RIPEstat fails or has no name, the page uses the site's own copy of RIPE NCC's
   [asn.txt](https://ftp.ripe.net/ripe/asnames/asn.txt) (all RIRs), shown in italics and cached for 1 day.
-- `/aspa/` — ASPA statistics, interim: fetched live in the browser from the free [BGPKIT API](https://bgpkit.com/api)
-  (`site/assets/aspa.js`, client in `site/assets/bgpkit.js`; the number of ASes with an ASPA, top invalid
-  customer/provider pairs, and "ASPA Look Up" for any AS, whose providers are tagged "seen" or "not seen" as the AS's
-  upstream in this portal's own feeds, from aspa-validation's hygiene data; above that table a provider fan
+- `/aspa/` — ASPA, checked hourly against this portal's own feeds by
+  [aspa-validation](https://github.com/aspa-monitor/aspa-validation) (`site/assets/aspa.js`, helpers in
+  `site/assets/aspacheck.js`; the page computes nothing new). One **scope** at the top, a registry (APNIC by default,
+  the others, or all) and a country (India by default; `#rir=apnic&cc=IN`, remembered in the browser), filters
+  everything below it: tiles (ASPAs, **Incomplete ASPA**, AS0, invalid pairs; a line under them for ASPAs that could
+  not be checked because no feed saw an upstream), the **Incomplete ASPAs** list (ASes whose ASPA leaves out an
+  upstream CAIDA labels a provider; strong and partial evidence first, weak listed apart; an "Effect in BGP" column
+  gives the invalid prefixes each missing provider causes, from the pairs file), the pairs list, and a folded **By
+  country** table (a country's name sets the scope). "How this is computed" is folded at the bottom, with the CAIDA
+  citation CAIDA's terms require. Data: `pipeline/validation.py` -> `data/validation/hygiene/summary.json` (lists and
+  counts) and `asn/<asn % 100>.json` (one entry per AS; the folder keeps the name of aspa-validation's
+  `hygiene.json.gz`). "ASPA Look Up" for any AS (`#asn=`) shows the AS's result in the hourly check as a tag
+  ("Incomplete ASPA", evidence), and its providers tagged "seen" or "not seen" as the AS's upstream in this portal's
+  own feeds; above that table a provider fan
   (`site/assets/aspafan.js`: the AS below its providers, line width = share of its upstream routes, red for CAIDA
   providers seen but not in the ASPA, at most 8 boxes, a column on phones); below them, "Seen in our feeds, not in the ASPA"
   lists the upstreams our feeds saw that the ASPA leaves out, so the holder knows what to add: CAIDA providers first
   ("Add to ASPA", or "Add to ASPA?" when only a few feeds saw it), then upstreams CAIDA can't classify ("Check"), and
-  peers or customers folded away since they usually need no entry; `notInAspa` in `site/assets/hygienedata.js`).
+  peers or customers folded away since they usually need no entry; `notInAspa` in `site/assets/aspacheck.js`).
   IX route servers get their own advice there ("IX route server": not a transit provider; list it if the AS peers through
-  it, since a route server that shows up in AS paths is non-transparent and the ASPA draft says its clients list it). Replaced by this project's own verdicts once aspa-validation
-  publishes them.
-  The "Top invalid customer - provider pairs" list has a Customer AS from choice: India (default), AP region or World,
-  on the customer AS (the network that published the ASPA; the provider can be anywhere). With our own data the
+  it, since a route server that shows up in AS paths is non-transparent and the ASPA draft says its clients list it).
+  The "Top invalid customer - provider pairs" list follows the page's scope, on the customer AS (the network that
+  published the ASPA; the provider can be anywhere). With our own data the
   columns are Prefixes (distinct prefixes whose paths break at this hop; sorted on), Origin ASes and Feeds, which don't
   grow just because feeds are added (invalid paths and routes do, so they are only in the details),
   10 pairs a page (`site/assets/pairregions.js`). It lists every pair from this portal's own feeds, computed
   hourly by aspa-validation (`pipeline/validation.py` -> `data/validation/invalid_pairs.json`; only side "origin",
-  where the customer sent the route to a provider its ASPA doesn't list; regions from the customer's country and
+  where the customer sent the route to a provider its ASPA doesn't list; the scope from the customer's country and
   registry in that file). With our own data each row expands from its Prefixes number: prefixes behind the same
   set of AS paths share one block (`prefixGroups` in `site/assets/pairregions.js`; biggest first, 10 blocks a page): the
   prefixes as links to /lookup/ with their "invalid/seen" distinct paths when aspa-validation provides it (first 12, then
@@ -82,17 +91,8 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   highlighted with a red ✗ arrow, and on laptops the paths are lined up on it; on phones the boxes show AS numbers only
   and each path wraps. A box's tooltip has the full name (and, on the first box, the feed); each expanded pair says who allocated the customer AS (APNIC directly, or an NIR under APNIC such as IRINN,
   from APNIC's extended delegated statistics). The list itself is 10 pairs a page, with short AS names (aspa-validation's invalid_pair_details.json.gz -> `data/validation/pairs/
-  <customer % 100>.json`, used only when it matches the pairs file and aspa-validation reports no mismatch). If that file is missing, it falls back to BGPKIT's top 200 pairs for the day with regions
-  from APNIC's delegated statistics (`pipeline/asregions.py` -> `data/asregions/apnic.json`, which also lists the NIR blocks).
-- `/hygiene/` — ASPA hygiene: each published ASPA compared hourly with the upstreams seen in this portal's feeds,
-  computed by [aspa-validation](https://github.com/aspa-monitor/aspa-validation) (`hygiene.json.gz`; the page computes
-  nothing new). A registry choice (APNIC by default, the others, or all) and a country choice give counts per group
-  and per country, and the list of ASes whose ASPA does not list an observed provider (strong and partial evidence
-  first; weak, seen by few feeds, listed apart). "Check an AS" (AS148000 when the box is empty) shows one AS: its upstreams (CAIDA relationship, in the
-  ASPA or not, share of routes, feeds, evidence, "observed on <date> via AS Y, not in ASPA") and its ASPA providers
-  (seen or not). The CAIDA citation is printed as CAIDA's terms require. Data: `pipeline/validation.py` ->
-  `data/validation/hygiene/summary.json` (lists and counts) and `asn/<asn % 100>.json` (one entry per AS); code
-  `site/assets/hygiene.js`, `hygienedata.js`.
+  <customer % 100>.json`, used only when it matches the pairs file and aspa-validation reports no mismatch). If that file is missing, it falls back to BGPKIT's top 200 pairs for the day (client in
+  `site/assets/bgpkit.js`), placed with APNIC's delegated statistics (so only APNIC scopes filter there) (`pipeline/asregions.py` -> `data/asregions/apnic.json`, which also lists the NIR blocks).
 - `/alerts/` — ASPA alerts: an alert **opens** when our feeds see an upstream of an AS that CAIDA labels a provider and
   the AS's ASPA (an AS0-only one too) does not list it, with strong or partial evidence, in 2 hourly runs in a row; it
   **clears** when, in 2 runs in a row, the provider is in the ASPA, the hop is no longer seen, CAIDA no longer calls it a
@@ -104,7 +104,7 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   with an ASPA (about 4,500 files, 4 MB), so anyone can subscribe before anything happens; a per-AS feed also lists that
   AS's findings that were open before the 30-day window, dated when they opened. Entry titles use short AS names (clipped
   at 28 characters as on the pages), the content has the registered names, evidence, IX route server and AS0 notes, and a
-  link to /hygiene/#asn=.
+  link to /aspa/#asn=.
   **Email alerts:** "Get alerts by email" on /alerts/ (email, up to 20 ASes, alert kinds ASPA and/or ROV (both ticked
   by default; sent as `kinds`), daily digest after 09:00 IST or each alert, Cloudflare Turnstile) talks to the alerts Worker in the private repo aspa-monitor/alerts, which keeps the subscribers.
   The confirm link opens `/alerts/confirm/#t=…` and every email links to `/alerts/manage/#t=…`; both pages change
@@ -132,10 +132,10 @@ The public web portal of the ASPA Monitor project: **https://aspa-monitor.gaurav
   On /aspa/ (the pairs list and ASPA Look Up) each AS name is followed by a registry tag: the APNIC NIR that allocated it
   (IRINN, JPNIC, KRNIC, TWNIC, CNNIC, IDNIC, VNNIC; from APNIC's extended delegated statistics) or else its RIR (from the
   NRO combined delegated stats: `pipeline/asregions.py download-nro` -> `data/asregions/rir.json`).
-- An **IX** tag (on /aspa/ and /hygiene/) marks ASNs that PeeringDB lists with network type "Route Server"
+- An **IX** tag (on /aspa/) marks ASNs that PeeringDB lists with network type "Route Server"
   (`pipeline/asregions.py download-ixrs` -> `data/asregions/ixrs.json`, about 730 ASNs; `site/assets/ixrs.js`). The type
   is self-declared in PeeringDB, so a few transit networks carry it too; the page says so.
-- A **Tier 1** tag (on /aspa/ and /hygiene/) marks the 16 ASes of the fixed `TIER1` list in `site/assets/peergroups.js`
+- A **Tier 1** tag (on /aspa/) marks the 16 ASes of the fixed `TIER1` list in `site/assets/peergroups.js`
   (the same list the path graph prefers). On ASPA Look Up a Tier 1 upstream missing from an ASPA, that CAIDA calls a
   provider, comes first under "Add to ASPA" (a Tier 1 only sells transit); a Tier 1 peer stays under "usually no change";
   and looking up a Tier 1 itself says its ASPA is expected to be AS0 only (a note when it lists providers or has no ASPA).
@@ -165,10 +165,10 @@ manifest.json                 sources, upstream generated_at / as_of, build time
 <source>/v4/<id>.json.gz      one address block, gzip-compressed JSON (the page decompresses it); v6/ likewise
 ../asnames/<asn % 100>.json   backup AS names {"<asn>": "<name>"}, rebuilt every deploy (step skipped if asn.txt fails)
 ../aspa/aspas.json            validated ASPAs {"aspas": {"<customer AS>": [provider AS, ...]}, source_time, built, counts}
-../asregions/apnic.json       APNIC-delegated ASNs per economy {"cc": {"IN": [[first ASN, count], ...]}} (interim, /aspa/ pairs choice)
+../asregions/apnic.json       APNIC-delegated ASNs per economy {"cc": {"IN": [[first ASN, count], ...]}} (/aspa/ pairs scope when BGPKIT is the fallback)
 ../asregions/ixrs.json        IX route-server ASNs from PeeringDB {"rs": {"<asn>": "<name>"}, count, built} (IX tag)
 ../validation/invalid_pairs.json  this portal's own invalid ASPA pairs (aspa-validation, side "origin"), compact rows + "fields"
-../validation/hygiene/         summary.json (rows + missing providers) and asn/<asn % 100>.json (full aspa-validation entries)
+../validation/hygiene/         hourly ASPA check for /aspa/: summary.json (rows + missing providers) and asn/<asn % 100>.json (full aspa-validation entries)
 ../validation/pairs/<n>.json    per-pair AS paths and routes for /aspa/'s expandable rows (customer % 100)
 ../validation/alerts.json       aspa-validation's alerts.json without its internal state ("pending"): open findings + 30 days of events
 /alerts/feed.xml, /alerts/AS<n>.xml  Atom feeds built from it (not under /data/)

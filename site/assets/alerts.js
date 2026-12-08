@@ -4,7 +4,7 @@
 import { fillNames } from "./asnames.js";
 import { IX_TAG, fillIx } from "./ixrs.js";
 import { formatIST } from "./timefmt.js";
-import { RIRS } from "./hygienedata.js";
+import { RIRS } from "./aspacheck.js";
 import { KINDS, REASONS, ROV_REASONS, ROV_TOPIC, SOURCES, asnListText, durationText, eventCounts, feedPath, filterEvents,
   hoursBetween, mergeEvents, openCounts, parseAsn, parseAsnList, pickKinds, rovOpenCounts } from "./alertsdata.js";
 import { HOLDER_TEXT, REASONS as ROV_WHY, roaText, shardOf } from "./rovdata.js";
@@ -24,9 +24,9 @@ const RIR_NAME = Object.fromEntries(RIRS);
 const asChip = (asn) => `<span class="asn" data-asn="${esc(asn)}"><span class="asnum">AS${esc(asn)}</span><span class="asname"></span>${IX_TAG}</span>`;
 const evTag = (e) => (e ? `<span class="ev ${esc(e)}" title="evidence: share of our feeds that saw the hop">${esc(e)}</span>` : "");
 
-// Same remembered registry as /hygiene/ (APNIC by default).
+// Same remembered registry as /rov/ (APNIC by default).
 const state = { doc: null, rov: null, events: [], rir: "apnic", kind: "all", source: "all", asn: null, page: 0 };
-try { state.rir = localStorage.getItem("hygieneRir") || "apnic"; } catch { /* storage blocked */ }
+try { state.rir = localStorage.getItem("portalRir") || "apnic"; } catch { /* storage blocked */ }
 
 async function getJson(url) {
   const r = await fetch(url);
@@ -80,7 +80,7 @@ function renderControls() {
       `<option value="${k}"${k === state.kind ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
   $("#a-rir").addEventListener("change", (e) => {
     state.rir = e.target.value; state.page = 0;
-    try { localStorage.setItem("hygieneRir", state.rir); } catch { /* storage blocked */ }
+    try { localStorage.setItem("portalRir", state.rir); } catch { /* storage blocked */ }
     renderTiles(); renderEvents();
   });
   $("#a-kind").addEventListener("change", (e) => { state.kind = e.target.value; state.page = 0; renderEvents(); });
@@ -126,7 +126,7 @@ function eventRow(e) {
   return `<tr><td data-label="When">${esc(ist(e.at))}</td><td data-label="AS">${asChip(e.customer)}</td>
     <td data-label="Alert"><div>${srcTag("aspa")} ${what}</div></td>
     <td data-label="Feeds">${evTag(e.evidence)} <span class="muted small">${int(e.feeds)}/${int(e.feeds_total)} feeds, ${pct(e.share)} of routes</span></td>
-    <td data-label=""><a href="/hygiene/#asn=${esc(e.customer)}">Check</a></td></tr>`;
+    <td data-label=""><a href="/aspa/#asn=${esc(e.customer)}">Check</a></td></tr>`;
 }
 
 function renderEvents() {

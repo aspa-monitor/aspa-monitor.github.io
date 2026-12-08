@@ -1,11 +1,10 @@
-// India / AP region / World choice for the /aspa/ page's invalid customer/provider pairs. The choice is about the
-// customer AS, the network that published the ASPA; the provider can be anywhere.
+// Registry and country scope for the /aspa/ page's invalid customer/provider pairs. The scope is about the customer
+// AS, the network that published the ASPA; the provider can be anywhere.
 // Main source: this portal's own pairs (data/validation/invalid_pairs.json, from aspa-validation over our RIS and
-// RouteViews feeds), which carry the customer's country and registry. Fallback: BGPKIT's top 200 worldwide, with
-// regions from APNIC's delegated statistics (data/asregions/apnic.json). Pure functions; tests in
-// tests/js/pairregions.test.mjs.
+// RouteViews feeds), which carry the customer's country and registry. Fallback: BGPKIT's top 200 worldwide, placed
+// with APNIC's delegated statistics (data/asregions/apnic.json), so only APNIC scopes can be filtered there. Pure
+// functions; tests in tests/js/pairregions.test.mjs.
 
-export const PAIR_REGIONS = [["IN", "India"], ["AP", "AP region (APNIC)"], ["world", "World"]];
 export const PAGE_SIZE = 10; // rows per page in the pairs list and its details tables
 
 const sorted = (ranges) => ranges.map(([s, c]) => [s, s + c - 1]).sort((a, b) => a[0] - b[0]);
@@ -21,14 +20,19 @@ function inRanges(asn, ranges) {
   return false;
 }
 
-/** apnic.json -> {IN(row), AP(row)} on the row's customer_asn (delegated by APNIC to India / at all); null without it. */
+/**
+ * apnic.json -> scope test for BGPKIT rows (on customer_asn): (row, {rir, cc}) -> true / false, or null when the
+ * scope can't be told from APNIC's data (another registry, or a country APNIC doesn't delegate to). null without data.
+ */
 export function regionIndex(doc) {
-  if (!doc || !doc.cc || !doc.cc.IN) return null;
-  const india = sorted(doc.cc.IN);
+  if (!doc || !doc.cc || !Object.keys(doc.cc).length) return null;
+  const byCc = Object.fromEntries(Object.entries(doc.cc).map(([cc, r]) => [cc, sorted(r)]));
   const all = sorted(Object.values(doc.cc).flat());
-  return {
-    IN: (r) => inRanges(Number(r.customer_asn), india),
-    AP: (r) => inRanges(Number(r.customer_asn), all),
+  return (r, { rir = "all", cc = "" } = {}) => {
+    if (rir === "all" && !cc) return true;
+    if (rir !== "all" && rir !== "apnic") return null;
+    if (!cc) return inRanges(Number(r.customer_asn), all);
+    return byCc[cc] ? inRanges(Number(r.customer_asn), byCc[cc]) : null;
   };
 }
 
@@ -49,16 +53,16 @@ export function ownPairs(doc) {
   });
 }
 
-/** Region tests on the own rows' customer country / registry (same values as aspa-validation's hygiene). */
-export const OWN_INDEX = { IN: (r) => r.cc === "IN", AP: (r) => r.rir === "apnic" };
+/** Scope test on the own rows' customer registry and country (the same values as the ASPA check's rows). */
+export const OWN_INDEX = (r, { rir = "all", cc = "" } = {}) => (rir === "all" || r.rir === rir) && (!cc || r.cc === cc);
 
 /**
- * Rows whose customer is in the region. Own rows with prefix counts: most prefixes first, then feeds, then origin
- * ASes (these don't grow just because feeds are added). Otherwise most invalid paths first (then routes, or
- * BGPKIT's observations).
+ * Rows whose customer is in the scope ({rir, cc}; rir "all", cc "" for every country). Own rows with prefix counts:
+ * most prefixes first, then feeds, then origin ASes (these don't grow just because feeds are added). Otherwise most
+ * invalid paths first (then routes, or BGPKIT's observations). No index: every row.
  */
-export function pairsIn(rows, region, index) {
-  const keep = region === "world" || !index ? rows : rows.filter((r) => index[region]?.(r));
+export function pairsIn(rows, scope, index) {
+  const keep = !index ? rows : rows.filter((r) => index(r, scope) === true);
   const second = (r) => r.routes ?? r.invalid_observations ?? 0;
   const byBreadth = (a, b) => b.prefixes - a.prefixes || b.feeds - a.feeds || b.origins - a.origins || b.invalid_paths - a.invalid_paths;
   const byPaths = (a, b) => b.invalid_paths - a.invalid_paths || second(b) - second(a);

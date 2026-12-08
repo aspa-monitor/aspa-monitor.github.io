@@ -56,7 +56,7 @@ class TestAlerts(unittest.TestCase):
         body = entry.find(A + "content").text
         self.assertIn("lists only AS0", body)
         self.assertIn("IX route server", body)
-        self.assertIn("/hygiene/#asn=4492", body)
+        self.assertIn("/aspa/#asn=4492", body)
         self.assertEqual(f.find(A + "updated").text, "2026-11-28T20:08:08+05:30")
 
     def test_empty_feed_for_an_aspa_without_findings(self):

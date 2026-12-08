@@ -1,7 +1,7 @@
 // /account/: the signed-in person's PeeringDB networks, each with PeeringDB's record (read live from PeeringDB's
 // public API) and ASPA Monitor's own data for the AS. Everything about the person stays in this browser.
 import { PDB_API, PDB_SITE, holderOf, ourStatus, pdbSummary, permsText, plural, rovFindings } from "./accountdata.js";
-import { GROUPS, shardOf } from "./hygienedata.js";
+import { GROUPS, shardOf } from "./aspacheck.js";
 import { formatIST } from "./timefmt.js";
 import { checkLogin, currentLogin, signOut } from "./loginapi.js";
 
@@ -75,7 +75,7 @@ function cardHtml(net, p, o) {
       <dt>Loose ROAs</dt><dd>${esc(count(o.loose, "ROA"))}</dd>
     </dl>
     ${(holder + findings).includes(DESCR) ? '<p class="muted small">Grey names come from a registry description and may be wrong.</p>' : ""}
-    <p class="small"><a href="/hygiene/#asn=${net.asn}">ASPA hygiene</a> · <a href="/rov/#asn=${net.asn}">ROV</a> ·
+    <p class="small"><a href="/aspa/#asn=${net.asn}">ASPA Look Up</a> · <a href="/rov/#asn=${net.asn}">ROV</a> ·
       <a href="/alerts/#asn=${net.asn}">Alerts</a> · <a href="${PDB_SITE}/net/${net.id}" rel="noopener noreferrer">PeeringDB record</a></p>`;
 }
 

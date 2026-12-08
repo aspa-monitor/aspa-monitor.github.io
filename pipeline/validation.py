@@ -1,6 +1,7 @@
 """This portal's own ASPA results, from aspa-validation's rolling "latest" release.
 
-ASPA hygiene (each published ASPA against the upstreams seen in our feeds) for the /hygiene/ page:
+The hourly ASPA check (each published ASPA against the upstreams seen in our feeds; aspa-validation's hygiene.json.gz)
+for the /aspa/ page's tiles, Incomplete ASPAs list, country table and Look Up:
     data/validation/hygiene/summary.json = {schema_version, as_of, generated_at, feeds_total, evidence_thresholds,
         inputs (caida_citation, caida_file, ris_as_of, rpki_as_of), built,
         "fields": [...], "asns": [[asn, rir, cc, group, evidence, missing (n), seen (n upstreams)], ...],
@@ -135,12 +136,12 @@ def build_hygiene(work: Path, out: Path) -> bool:
     """Write data/validation/hygiene/; False (nothing written) when the download is missing or wrong."""
     src = work / "hygiene.json.gz" if work else None
     if not src or not src.exists():
-        print("warning: no aspa-validation hygiene; /hygiene/ will say the data is not available")
+        print("warning: no aspa-validation hygiene.json.gz; /aspa/ will say the hourly ASPA check is not available")
         return False
     try:
         summary, buckets = hygiene_docs(json.loads(gzip.decompress(src.read_bytes())))
     except (ValueError, KeyError, OSError) as e:
-        print(f"warning: aspa-validation hygiene unusable ({e}); /hygiene/ will say the data is not available")
+        print(f"warning: aspa-validation hygiene.json.gz unusable ({e}); /aspa/ will say the hourly ASPA check is not available")
         return False
     dest = out / "hygiene"
     (dest / "asn").mkdir(parents=True, exist_ok=True)

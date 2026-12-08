@@ -1,7 +1,7 @@
 // ASPA customers of an AS: the ASes whose ASPA lists it as a provider, from this portal's RPKI data
 // (data/rpki/customers/<provider % 100>.json, built from rpki-aspa-data's aspas.json by pipeline/rpki.py).
 // Only customers that publish an ASPA appear; most customers of any network publish none. Used by ASPA Look Up
-// (/aspa/) and the hygiene card (/hygiene/).
+// (/aspa/).
 import { formatIST } from "./timefmt.js";
 import { whoisChip } from "./whois.js";
 

@@ -136,7 +136,7 @@ def entry_text(e: dict, names: dict, ixrs: dict) -> tuple[str, str]:
                      "longer ASPA Invalid. Collector data can miss or mislabel links: check before changing the ASPA.")
     if e["type"] != "cleared" and names.get(c) and short_name(names[c]) != names[c]:
         lines.append(f"Registered names: AS{c} {names[c]}" + (f"; AS{p} {names[p]}" if names.get(p) else "") + ".")
-    link = f"{SITE}/hygiene/#asn={c}"
+    link = f"{SITE}/aspa/#asn={c}"
     lines.append(f'<a href="{link}">Check AS{c} on ASPA Monitor</a> · <a href="{SITE}/alerts/">All alerts</a>')
     return title, "".join(f"<p>{escape(x) if not x.startswith('<a ') else x}</p>" for x in lines)
 
@@ -222,7 +222,7 @@ def _entry(e: dict, names: dict, ixrs: dict) -> str:
     else:
         eid, updated = f"{TAG}alert/{e['id']}", e["at"]
     return (f"<entry><id>{escape(eid)}</id><title>{escape(title)}</title><updated>{updated}</updated>"
-            f'<link rel="alternate" type="text/html" href="{SITE}/hygiene/#asn={e["customer"]}"/>'
+            f'<link rel="alternate" type="text/html" href="{SITE}/aspa/#asn={e["customer"]}"/>'
             f'<category term="{e["type"]}"/><content type="html">{escape(html)}</content></entry>')
 
 

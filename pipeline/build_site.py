@@ -148,7 +148,7 @@ def build_lookup_asns(rpki_out: Path, names: dict) -> bool:
 
 
 def build_alerts(args) -> bool:
-    """/alerts/ data and Atom feeds (after hygiene and IX tags: one feed per AS with an ASPA, IX notes)."""
+    """/alerts/ data and Atom feeds (after the hourly ASPA check and IX tags: one feed per AS with an ASPA, IX notes)."""
     names = asnames.parse(args.asnames.read_bytes().decode("utf-8", errors="replace")) \
         if args.asnames and args.asnames.exists() else {}
     data = args.out / "data"

@@ -395,7 +395,7 @@ h1.hero {
 .tile-value { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1.15; }
 .tile-label { font-weight: 650; margin-top: 4px; }
 .tile-sub { margin-top: 2px; }
-/* A tile that counts a point of concern (Incomplete ASPA on /hygiene/): amber, not just information. */
+/* A tile that counts a point of concern (Incomplete ASPA on /aspa/): amber, not just information. */
 .tile.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 45%, transparent);
   border-left: 4px solid var(--warn); }
 .tile.warn .tile-value, .tile.warn .tile-label { color: var(--warn); }
@@ -458,7 +458,7 @@ table.list td .asn .asname { font-family: var(--sans); }
 .graph-legend .pm.wide { width: 28px; border-radius: 8px; }
 .pathgraph .pairmark text.wide { font-size: 12px; }
 
-/* ASPA hygiene page */
+/* Scope pickers, evidence tags, result tags and method notes (/aspa/, /rov/, /alerts/, /account/) */
 .h-controls { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .ev { display: inline-block; font-size: 0.75em; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid;
   text-transform: uppercase; letter-spacing: 0.03em; vertical-align: 1px; }
@@ -498,11 +498,19 @@ button.plain { color: var(--fg); border-color: var(--line); }
 .h-card-box { margin-top: 14px; padding: 16px 18px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .h-card-box h3 { margin: 0 0 4px; }
 .h-card-box h4 { margin: 18px 0 6px; }
-table.list tr.h-not td { background: var(--warn-soft); }
 .h-miss { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 2px 0; }
 .h-weak { margin-top: 14px; }
 .h-weak summary { cursor: pointer; font-weight: 650; }
-.h-method p { max-width: 72ch; }
+.h-method p, .method p { max-width: 72ch; }
+/* /aspa/: the scope picker above the tiles, folded sections, the Look Up card's result tag */
+.scope-controls { margin-top: 18px; }
+details.fold > summary { cursor: pointer; list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary h2 { display: inline; }
+details.fold > summary::before { content: "▸ "; color: var(--muted); }
+details.fold[open] > summary::before { content: "▾ "; }
+.group-line { margin: 0 0 10px; }
+table.list tr.is-picked td { background: var(--accent-soft); }
 
 /* /aspa/ pair details */
 .pair-open { font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; background: none; border: 1px solid var(--chip-line);
@@ -721,9 +729,8 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 @media (min-width: 641px) and (max-width: 1099px) {
   table.pairs-table tr:not(.pair-detail) .asname { display: none; }
 }
-/* Headings scrolled to (e.g. after picking a country on /hygiene/) stay clear of the sticky page header. */
+/* Headings scrolled to (e.g. after picking a country on /aspa/) stay clear of the sticky page header. */
 main h2 { scroll-margin-top: 100px; }
-.h-cc-all { display: block; font-family: var(--sans); white-space: nowrap; }
 /* AS suggestions under an AS-list box (asnsuggest.js). */
 .asn-suggest-wrap { position: relative; }
 .asn-suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; margin: 4px 0 0; padding: 4px; list-style: none;

@@ -6,7 +6,7 @@ For the /aspa/ page's "ASes with an ASPA" tile and the banner's RPKI time:
         "trust_anchors": [...], "per_ta": {"apnic": n, ...} (ASes with a valid ASPA under each trust anchor,
         from meta.json; {} without it), "built": IST}
 If the download fails or looks wrong, nothing is written and the page leaves the tile out.
-Customers by provider (ASes whose ASPA lists the provider), for ASPA Look Up and /hygiene/, from aspas.json:
+Customers by provider (ASes whose ASPA lists the provider), for ASPA Look Up on /aspa/, from aspas.json:
     data/rpki/customers/<provider % 100>.json = {"as_of": IST, "customers": {"<provider>": [[customer, [ta, ...]], ...]}}
     customers sorted by number; AS0 (no providers) is not a provider and is left out. Written only when aspas.json
     matches the manifest (size, sha256, count).
@@ -45,7 +45,7 @@ def download(work: Path) -> None:
         (work / "meta.json").write_text(json.dumps(meta, indent=2))
     except Exception as e:  # noqa: BLE001
         print(f"warning: rpki-aspa-data meta.json not downloaded ({e}); no per-RIR counts")
-    try:  # optional: ASPA Look Up and /hygiene/ then show no customers
+    try:  # optional: ASPA Look Up then shows no customers
         meta_a = manifest["files"]["aspas"]
         data = _get(RELEASE_BASE + meta_a["asset"], timeout=60)
         if len(data) != meta_a["bytes"] or hashlib.sha256(data).hexdigest() != meta_a["sha256"]:

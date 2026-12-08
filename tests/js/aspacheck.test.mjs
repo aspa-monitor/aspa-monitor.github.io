@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summaryRows, inScope, groupCounts, byCountry, missingLists, notInAspa, shardOf, GROUPS, GROUP_ORDER, RIRS }
-  from "../../site/assets/hygienedata.js";
+import { summaryRows, inScope, groupCounts, byCountry, missingLists, notInAspa, pairEffects, shardOf, GROUPS, GROUP_ORDER, RIRS }
+  from "../../site/assets/aspacheck.js";
 
 const doc = {
   schema_version: 1, feeds_total: 16,
@@ -62,7 +62,7 @@ test("ASPA Look Up: upstreams seen but not in the ASPA, providers to add first",
     { asn: 7, rel: "provider", declared: false, share: 0.2, feeds: 17, evidence: "strong" },
     { asn: 8, declared: false, share: 0.02, feeds: 1, evidence: "weak" },
   ];
-  const r = notInAspa(observed, [1, 7]); // AS7 is in today's ASPA (BGPKIT), though the hygiene hour had it missing
+  const r = notInAspa(observed, [1, 7]); // AS7 is in today's ASPA (BGPKIT), though that hour's check had it missing
   assert.deepEqual(r.add.map((o) => o.asn), [3, 2]);
   assert.deepEqual(r.check.map((o) => o.asn), [4, 8]);
   assert.deepEqual(r.other.map((o) => o.asn), [6, 5]);
@@ -79,4 +79,13 @@ test("ASPA Look Up: upstreams seen but not in the ASPA, providers to add first",
   const t1 = notInAspa(observed, [1, 7], undefined, (a) => a === 2);
   assert.deepEqual(t1.add.map((o) => o.asn), [2, 3]);
   assert.deepEqual(t1.check.map((o) => o.asn), [4, 8]);
+});
+
+test("pairEffects: prefixes behind each customer-provider pair, invalid paths without prefix counts", () => {
+  const m = pairEffects([{ customer_asn: 17747, provider_asn: 45117, prefixes: 27, invalid_paths: 14 },
+    { customer_asn: 1, provider_asn: 2, invalid_paths: 5 }]);
+  assert.equal(m.get("17747-45117"), 27);
+  assert.equal(m.get("1-2"), 5);
+  assert.equal(m.get("2-1"), undefined);
+  assert.equal(pairEffects(null).size, 0);
 });

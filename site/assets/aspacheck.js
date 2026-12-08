@@ -1,7 +1,8 @@
-// ASPA hygiene page: pure helpers over data/validation/hygiene/ (built by pipeline/validation.py from
-// aspa-validation's hygiene.json.gz). No DOM; tests in tests/js/hygienedata.test.mjs.
+// The /aspa/ page's check of each published ASPA against the upstreams seen in our feeds: pure helpers over
+// data/validation/hygiene/ (built by pipeline/validation.py from aspa-validation's hygiene.json.gz, the name of its
+// data file). Also used by /account/, /alerts/ and /rov/. No DOM; tests in tests/js/aspacheck.test.mjs.
 
-/** Hover text for the "CAIDA relationship" column header (on /hygiene/ and in /aspa/'s ASPA Look Up). */
+/** Hover text for the "CAIDA relationship" column header (in /aspa/'s ASPA Look Up). */
 export const CAIDA_REL_NOTE = [
   "CAIDA relationship: the business link between the two networks, as inferred by CAIDA (UC San Diego) from AS paths",
   "seen by public route collectors (RIPE RIS, RouteViews); monthly AS Relationships data.",
@@ -90,7 +91,7 @@ export function missingLists(rows, missingByAsn) {
 }
 
 /**
- * Upstreams our feeds saw for one AS (its hygiene entry's observed[]) that its ASPA does not list, for /aspa/'s
+ * Upstreams our feeds saw for one AS (its entry's observed[] in data/validation/hygiene/asn/) that its ASPA does not list, for /aspa/'s
  * "ASPA Look Up". providers: the ASPA's providers as shown there (an upstream in it is never listed here).
  * isRouteServer(asn): true for an IX route server (PeeringDB); those go to ix, whatever CAIDA calls them.
  * isTier1(asn): true for a Tier 1 network; Tier 1 providers come first in add (a Tier 1 only sells transit).
@@ -115,3 +116,11 @@ export function notInAspa(observed, providers = [], isRouteServer = () => false,
 }
 
 export const shardOf = (asn) => Number(asn) % 100;
+
+/**
+ * Invalid pairs (ownPairs rows) -> Map "customer-provider" -> distinct prefixes whose paths break at that hop (or the
+ * invalid paths when the build had no prefix counts): the BGP effect of a provider missing from an ASPA.
+ */
+export function pairEffects(pairs) {
+  return new Map((pairs || []).map((r) => [`${r.customer_asn}-${r.provider_asn}`, r.prefixes ?? r.invalid_paths]));
+}

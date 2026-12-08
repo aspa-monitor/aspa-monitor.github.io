@@ -6,7 +6,7 @@ import { IX_TAG, fillIx } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { whoisButton, wireWhois } from "./whois.js";
-import { RIRS } from "./hygienedata.js";
+import { RIRS } from "./aspacheck.js";
 import { HOLDER_TEXT, REASONS, blocksText, byCountry, filterLoose, inScope, invalidRows, looseCounts, looseFix, looseOrder,
   looseRows, pageOf, roaText, routesOfAs, shardOf, stateShares } from "./rovdata.js";
 
@@ -39,7 +39,7 @@ const ccLabel = (text) => `<span class="has-note" title="${esc(CC_NOTE)}">${esc(
 const state = { doc: null, rows: [], rir: "apnic", cc: "", reason: "", page: 0,
   loose: { cache: {}, family: "all", announced: "all", aspa: "all", page: 0 } };
 const TAS = ["afrinic", "apnic", "arin", "lacnic", "ripencc"];
-try { state.rir = localStorage.getItem("hygieneRir") || "apnic"; } catch { /* storage blocked */ }
+try { state.rir = localStorage.getItem("portalRir") || "apnic"; } catch { /* storage blocked */ }
 
 // The page address keeps what is shown: #asn=4758, and #rir=apnic&cc=IN for a picked country.
 const hashGet = (k) => new URLSearchParams(location.hash.slice(1)).get(k);
@@ -93,7 +93,7 @@ function renderControls() {
       `<option value="${esc(c.cc)}"${c.cc === state.cc ? " selected" : ""}>${esc(country(c.cc))} (${int(c.total)})</option>`).join("")}</select></label>`;
   $("#r-rir").addEventListener("change", (e) => {
     state.rir = e.target.value; state.cc = ""; state.page = 0;
-    try { localStorage.setItem("hygieneRir", state.rir); } catch { /* storage blocked */ }
+    try { localStorage.setItem("portalRir", state.rir); } catch { /* storage blocked */ }
     hashSet({ rir: "", cc: "" });
     renderAll();
   });
@@ -281,7 +281,7 @@ async function showCard(asn) {
         <th>Exposed examples</th></tr></thead><tbody>${looseRows}</tbody></table>
       ${a.loose.length > LOOSE_SHOWN ? `<p class="muted small">The ${LOOSE_SHOWN} with the most exposed space; ${int(a.loose.length - LOOSE_SHOWN)} more.</p>` : ""}`
       : `<p class="small">None: no ROA naming AS${esc(asn)} allows prefixes it does not announce.</p>`)}
-    <p class="small"><a href="/alerts/#asn=${esc(asn)}">Get alerts for AS${esc(asn)}</a> · <a href="/hygiene/#asn=${esc(asn)}">ASPA hygiene</a></p>
+    <p class="small"><a href="/alerts/#asn=${esc(asn)}">Get alerts for AS${esc(asn)}</a> · <a href="/aspa/#asn=${esc(asn)}">ASPA Look Up</a></p>
   </div>`;
   fillNames(out);
   fillIx(out);

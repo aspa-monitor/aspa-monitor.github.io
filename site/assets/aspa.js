@@ -1,12 +1,15 @@
-// ASPA statistics page. Own data: the ASPA count (rpki-aspa-data, data/rpki/summary.json), the ASPA Look Up
-// (rpki-aspa-data by customer, data/rpki/aspas/<asn % 100>.json) and the invalid pairs (aspa-validation). The free
-// BGPKIT API (client and 30-minute cache in bgpkit.js) serves only the top pairs, when ours did not load.
+// ASPA page. Own data: the RPKI summary (rpki-aspa-data, data/rpki/summary.json), the ASPA Look Up (rpki-aspa-data by
+// customer, data/rpki/aspas/<asn % 100>.json), and from aspa-validation the hourly check of each ASPA against the
+// upstreams seen in our feeds (data/validation/hygiene/: summary.json for the tiles, the Incomplete ASPAs list and the
+// country table; asn/<asn % 100>.json per AS for the Look Up) and the invalid pairs. One registry and country scope
+// (#rir=&cc=, remembered) filters the tiles, the lists and the pairs. The free BGPKIT API (client and 30-minute cache
+// in bgpkit.js) serves only the top pairs, when ours did not load.
 import { asName, clipName, fillNames, shortName } from "./asnames.js";
 import { api } from "./bgpkit.js";
-import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex,
-  registryIndex }
+import { OWN_INDEX, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex, registryIndex }
   from "./pairregions.js";
-import { CAIDA_REL_TH, notInAspa } from "./hygienedata.js";
+import { CAIDA_REL_TH, GROUPS, RIRS, byCountry, groupCounts, inScope, missingLists, notInAspa, pairEffects, summaryRows }
+  from "./aspacheck.js";
 import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
@@ -55,19 +58,146 @@ async function fillRegistry(root) {
 }
 
 const TA_NAMES = { afrinic: "AFRINIC", apnic: "APNIC", arin: "ARIN", lacnic: "LACNIC", ripe: "RIPE NCC" };
+const RIR_NAME = Object.fromEntries(RIRS);
+const LATE_HOURS = 3; // the hourly check counts as late after this
+let regionName;
+try { regionName = new Intl.DisplayNames(["en"], { type: "region" }); } catch { regionName = null; }
+const country = (cc) => (cc === "ZZ" || !cc ? "Unknown" : (regionName?.of(cc) || cc));
+// What "country" means here (tooltip on the Country picker and the country table).
+const CC_NOTE = "The country the AS is registered to, from the registries' delegation data (NRO combined statistics). " +
+  "It is not where the AS's routes are seen: a network registered in one country can operate in others.";
+const ccLabel = (text) => `<span class="has-note" title="${esc(CC_NOTE)}">${esc(text)}</span>`;
+const evTag = (e) => (e ? `<span class="ev ${esc(e)}" title="evidence: share of our feeds that saw the hop">${esc(e)}</span>` : "");
 
-/** Tiles from this portal's own RPKI summary (rpki-aspa-data's latest rpki-client run): the total, then one per RIR
- *  trust anchor, most ASPAs first. */
-function renderTiles(rpki) {
-  const share = (n) => (rpki.aspas ? `${((n / rpki.aspas) * 100).toFixed(1)}% of ASPAs` : "");
-  const tiles = [
-    [int(rpki.aspas), "ASes with an ASPA", "valid now, all RIRs"],
-    ...Object.entries(rpki.per_ta || {}).sort((a, b) => b[1] - a[1])
-      .map(([ta, n]) => [int(n), TA_NAMES[ta] || ta.toUpperCase(), share(n)]),
-  ];
-  $("#tiles").innerHTML = tiles.map(([v, l, s]) =>
-    `<div class="tile"><div class="tile-value">${esc(v)}</div><div class="tile-label">${esc(l)}</div>` +
-    `<div class="tile-sub muted small">${esc(s)}</div></div>`).join("");
+// ---------- registry and country scope ----------
+
+// The page address keeps what is shown: #asn=9829, and #rir=apnic&cc=IN for the scope, so a view can be shared and
+// the Back button undoes a country picked from the table. The scope is also remembered (localStorage).
+const SCOPE_KEY = "aspaScope";
+const check = { doc: null, rows: [] }; // aspa-validation's hourly check (summary.json), rows from summaryRows
+const scope = { rir: "apnic", cc: "IN" };
+try { Object.assign(scope, JSON.parse(localStorage.getItem(SCOPE_KEY) || "{}")); } catch { /* storage blocked */ }
+if (!RIRS.some(([k]) => k === scope.rir)) scope.rir = "apnic";
+
+const hashGet = (k) => new URLSearchParams(location.hash.slice(1)).get(k);
+function hashSet(changes, push = false) {
+  const p = new URLSearchParams(location.hash.slice(1));
+  for (const [k, v] of Object.entries(changes)) { if (v) p.set(k, v); else p.delete(k); }
+  const h = p.toString();
+  history[push ? "pushState" : "replaceState"](null, "", h ? `#${h}` : location.pathname + location.search);
+}
+/** Registry and country from the address (when there and valid), into scope. */
+function scopeFromHash() {
+  const rir = hashGet("rir"), cc = hashGet("cc");
+  if (rir && RIRS.some(([k]) => k === rir)) scope.rir = rir;
+  if (cc !== null) scope.cc = /^[A-Z]{2}$/i.test(cc) ? cc.toUpperCase() : "";
+}
+function saveScope(push = false) {
+  try { localStorage.setItem(SCOPE_KEY, JSON.stringify({ rir: scope.rir, cc: scope.cc })); } catch { /* storage blocked */ }
+  hashSet({ rir: scope.rir, cc: scope.cc || "all" }, push);
+}
+/** "India", "APNIC" or "all registries": the scope in words. */
+const scopeName = () => (scope.cc ? country(scope.cc) : scope.rir === "all" ? "all registries" : RIR_NAME[scope.rir]);
+
+function renderScope() {
+  const ccs = byCountry(inScope(check.rows, scope.rir));
+  if (check.rows.length && scope.cc && !ccs.some((c) => c.cc === scope.cc)) scope.cc = "";
+  $("#scope").innerHTML =
+    `<label class="pairs-pick"><span class="muted small">Registry</span><select id="scope-rir">${RIRS.map(([k, t]) =>
+      `<option value="${k}"${k === scope.rir ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+     <label class="pairs-pick"><span class="muted small">${ccLabel("Country")}</span><select id="scope-cc"><option value="">All countries</option>${ccs.map((c) =>
+      `<option value="${esc(c.cc)}"${c.cc === scope.cc ? " selected" : ""}>${esc(country(c.cc))} (${int(c.total)})</option>`).join("")}</select></label>`;
+  $("#scope-rir").addEventListener("change", (e) => { scope.rir = e.target.value; scope.cc = ""; saveScope(); renderScoped(); });
+  $("#scope-cc").addEventListener("change", (e) => { scope.cc = e.target.value; saveScope(); renderScoped(); });
+}
+
+// Hover text for the "Incomplete ASPA" tile.
+const INCOMPLETE_NOTE = "ASes whose ASPA leaves out a provider they actually use: our feeds see routes from the AS through an "
+  + "upstream that CAIDA labels its provider, and the ASPA does not list it. Routes through that provider could be marked "
+  + "ASPA-invalid. Listing extra providers we don't see (backup links) is allowed and is not counted here.";
+
+/** Tiles for the scope: ASPAs, Incomplete ASPA, AS0 and invalid pairs; a line under them for ASPAs not checked. */
+function renderTiles(rows, nPairs) {
+  const c = groupCounts(rows);
+  const incomplete = c.under_declared + c.under_and_over;
+  const tile = (v, l, sub, note, warn) => `<div class="tile${warn ? " warn" : ""}"><div class="tile-value">${esc(v)}</div><div class="tile-label">${note
+    ? `<span class="has-note" title="${esc(note)}">${esc(l)}</span>` : esc(l)}</div><div class="tile-sub muted small">${esc(sub)}</div></div>`;
+  const share = (n) => (c.total ? `${Math.round((n / c.total) * 100)}% of these ASPAs` : "");
+  $("#tiles").innerHTML = [
+    tile(int(c.total), "ASPAs", scope.cc ? country(scope.cc) : scope.rir === "all" ? "All registries" : RIR_NAME[scope.rir]),
+    tile(int(incomplete), "Incomplete ASPA", share(incomplete), INCOMPLETE_NOTE, incomplete > 0),
+    tile(int(c.as0), "AS0 (no providers)", share(c.as0)),
+    nPairs != null && tile(int(nPairs), "Invalid customer - provider pairs", `seen in BGP, customer in ${scopeName()}`),
+  ].filter(Boolean).join("");
+  const nc = $("#not-checked");
+  nc.hidden = !c.not_visible;
+  nc.textContent = `${int(c.not_visible)} more ASPA${c.not_visible === 1 ? "" : "s"} could not be checked: none of our feeds saw a route from ${
+    c.not_visible === 1 ? "this AS" : "these ASes"} through an upstream.`;
+}
+
+/** Without the hourly check: the ASPA count from the RPKI summary only. */
+function renderRpkiTile(rpki) {
+  $("#tiles").innerHTML = `<div class="tile"><div class="tile-value">${esc(int(rpki.aspas))}</div><div class="tile-label">ASes with an ASPA</div>
+    <div class="tile-sub muted small">valid now, all RIRs</div></div>`;
+}
+
+/** The Incomplete ASPAs list for the scope, with the invalid pairs each missing provider causes in BGP. */
+function renderIncomplete(rows) {
+  const box = $("#incomplete");
+  if (!check.doc) { box.innerHTML = '<p class="muted">The hourly ASPA check is not available right now.</p>'; return; }
+  const { confirmed, weak } = missingLists(rows, check.doc.missing || {});
+  const total = check.doc.feeds_total;
+  const effects = pairEffects(pairsState.own);
+  const unit = pairsState.own?.every((r) => r.prefixes != null) ? ["prefix", "prefixes"] : ["invalid path", "invalid paths"];
+  const effect = (i) => i.providers.map((p) => {
+    const n = effects.get(`${i.asn}-${p.asn}`);
+    return n ? `<div class="small">${int(n)} ${unit[n === 1 ? 0 : 1]} invalid via AS${esc(p.asn)}</div>` : "";
+  }).join("") || '<span class="muted small">none in this hour\'s pairs</span>';
+  const withCc = !scope.cc;
+  const table = (items) => `<table class="list stack"><thead><tr><th>AS</th>${withCc ? `<th>${ccLabel("Country")}</th>` : ""}
+    <th>Provider seen, not in its ASPA</th><th>Evidence</th><th>Effect in BGP</th><th></th></tr></thead>
+    <tbody>${items.map((i) => `<tr><td data-label="AS">${asChipWhois(i.asn)}</td>${withCc ? `<td data-label="Country">${esc(country(i.cc))}</td>` : ""}
+      <td data-label="Provider not in ASPA">${i.providers.map((p) => `<div class="h-miss">${asChip(p.asn)}
+        <span class="muted small">seen by ${int(p.feeds)} of ${int(total)} feeds, ${shareText(p.share)} of its routes</span></div>`).join("")}</td>
+      <td data-label="Evidence">${evTag(i.evidence)}</td><td data-label="Effect in BGP">${effect(i)}</td>
+      <td><a href="#asn=${esc(i.asn)}" class="show-aspa" data-asn="${esc(i.asn)}">Look up</a></td></tr>`).join("")}</tbody></table>`;
+  box.innerHTML = `<p class="small h-scope">Showing <strong>${esc(scopeName())}</strong>, as picked at the top of the page.</p>` +
+    (confirmed.length ? table(confirmed) : `<p class="muted">No incomplete ASPA with strong or partial evidence in ${esc(scopeName())}.</p>`) +
+    (weak.length ? `<details class="h-weak"><summary>Low evidence: ${int(weak.length)} more, each seen by only a few feeds</summary>
+      <p class="muted small">These hops were seen by fewer than a quarter of our feeds. They may be backup or regional links that
+        most of the Internet never sees, and cannot be confirmed from collector data.</p>${table(weak)}</details>` : "");
+  fillChips(box);
+}
+
+/** Countries of the picked registry (most ASPAs first, 30 at most); a country's name sets the scope to it. */
+function renderCountries() {
+  const box = $("#countries");
+  if (!check.doc) { box.innerHTML = '<p class="muted">The hourly ASPA check is not available right now.</p>'; return; }
+  const all = byCountry(inScope(check.rows, scope.rir));
+  const ccs = all.slice(0, 30);
+  box.innerHTML = !ccs.length ? '<p class="muted">No ASPAs here.</p>' :
+    `<p class="small h-scope">Countries in <strong>${esc(scope.rir === "all" ? "all registries" : RIR_NAME[scope.rir])}</strong>; pick one to
+      show only its ASPAs above.</p>
+    <table class="list stack"><thead><tr><th>${ccLabel("Country")}</th><th class="num">ASPAs</th><th class="num">Incomplete ASPA</th>
+      <th class="num">AS0</th><th class="num">Not checked</th></tr></thead>
+      <tbody>${ccs.map((c) => `<tr${c.cc === scope.cc ? ' class="is-picked"' : ""}><td data-label="Country"><a href="#cc=${esc(c.cc)}" class="scope-cc"
+        data-cc="${esc(c.cc)}" title="Show only ${esc(country(c.cc))}'s ASPAs">${esc(country(c.cc))}</a></td>
+        <td class="num" data-label="ASPAs">${int(c.total)}</td><td class="num" data-label="Incomplete ASPA">${int(c.under_declared + c.under_and_over)}</td>
+        <td class="num" data-label="AS0">${int(c.as0)}</td><td class="num" data-label="Not checked">${int(c.not_visible)}</td></tr>`).join("")}</tbody></table>` +
+    (all.length > 30 ? '<p class="muted small">The 30 countries with the most ASPAs; pick another under Country at the top.</p>' : "");
+}
+
+/** Everything the scope filters: tiles, Incomplete ASPAs, pairs, countries. */
+function renderScoped() {
+  if (check.doc) {
+    renderScope();
+    const rows = inScope(check.rows, scope.rir, scope.cc);
+    renderTiles(rows, pairsState.own ? pairsIn(pairsState.own, scope, OWN_INDEX).length : null);
+    renderIncomplete(rows);
+  }
+  renderCountries();
+  pairsState.page = 1;
+  renderPairs();
 }
 
 // ---------- pair details (own data only) ----------
@@ -235,12 +365,10 @@ document.addEventListener("click", (e) => {
   showDetails(b, b.classList.contains("pager-btn") ? Number(b.dataset.page) : 1);
 });
 
-// Invalid pairs, with an India / AP region / World choice on the customer AS. Main source: every pair from this
-// portal's own RIS and RouteViews feeds (aspa-validation, data/validation/invalid_pairs.json). Fallback when that
-// file is missing: BGPKIT's top 200 worldwide for the day, with regions from APNIC's delegated statistics.
-const REGION_KEY = "aspaPairsRegion";
-const pairsState = { own: null, ownDoc: null, bgpkit: null, index: null, apnic: null, apnicDate: null, region: "IN", page: 1 };
-try { pairsState.region = localStorage.getItem(REGION_KEY) || "IN"; } catch { /* storage blocked */ }
+// Invalid pairs whose customer AS is in the page's scope. Main source: every pair from this portal's own RIS and
+// RouteViews feeds (aspa-validation, data/validation/invalid_pairs.json). Fallback when that file is missing: BGPKIT's
+// top 200 worldwide for the day, placed with APNIC's delegated statistics (APNIC scopes only).
+const pairsState = { own: null, ownDoc: null, bgpkit: null, index: null, apnic: null, apnicDate: null, page: 1 };
 
 function pairsTable(rows, own) {
   // Own data with prefix counts: Prefixes (opens the details), Origin ASes and Feeds, none of which grows just
@@ -266,42 +394,36 @@ function pairsTable(rows, own) {
 function renderPairs() {
   const own = !!pairsState.own;
   if (!own && !pairsState.bgpkit) { $("#pairs").innerHTML = '<p class="error">Not available right now.</p>'; return; }
-  const index = own ? OWN_INDEX : pairsState.index;
   const all = own ? pairsState.own : pairsState.bgpkit.culprits || [];
-  const choices = index ? PAIR_REGIONS : PAIR_REGIONS.filter(([k]) => k === "world");
-  if (!choices.some(([k]) => k === pairsState.region)) pairsState.region = choices[0][0];
-  const region = pairsState.region, label = PAIR_REGIONS.find(([k]) => k === region)[1];
-  const rows = pairsIn(all, region, index);
+  // BGPKIT's rows can only be placed for APNIC scopes (APNIC's delegations): otherwise every row, said so below.
+  let index = own ? OWN_INDEX : pairsState.index;
+  const unplaced = !own && (!index || (all.length && index(all[0], scope) === null));
+  if (unplaced) index = null;
+  const rows = pairsIn(all, scope, index);
   const pg = pageOf(rows, pairsState.page);
   pairsState.page = pg.page;
-  const picker = `<label class="pairs-pick"><span class="muted small">Customer AS from</span><select id="pairs-region">${choices.map(([k, t]) =>
-    `<option value="${k}"${k === region ? " selected" : ""}>${t}</option>`).join("")}</select></label>`;
-  const where = region === "IN" ? " with a customer AS registered in India" : region === "AP" ? " with a customer AS delegated by APNIC" : "";
+  const where = unplaced || (scope.rir === "all" && !scope.cc) ? "" : scope.cc ? ` with a customer AS registered in ${country(scope.cc)}`
+    : ` with a customer AS delegated by ${RIR_NAME[scope.rir]}`;
   let about;
   if (own) {
     const d = pairsState.ownDoc;
-    about = `${int(rows.length)} pairs${where}, from every path in this portal's ${int(d.feeds_total)} RIS and RouteViews feeds ` +
+    about = `${int(rows.length)} pairs${esc(where)}, from every path in this portal's ${int(d.feeds_total)} RIS and RouteViews feeds ` +
       `(${int(d.paths_verified)} paths verified), routing data as of ${esc(formatIST(new Date(d.as_of)))}. ` +
       "A pair is listed where the customer sent the route to a provider its ASPA doesn't list, and that is where the path " +
       "breaks ASPA. " + (rows.every((r) => r.prefixes != null)
         ? "Most prefixes first: \"Prefixes\" counts the distinct prefixes whose paths break at this hop and \"Origin ASes\" the networks that originate them; neither grows just because the portal adds feeds. Click a number of prefixes for the prefixes and AS paths."
         : "Most invalid paths first; \"Routes\" counts each prefix seen by each feed.");
   } else {
-    about = `${int(rows.length)} of BGPKIT's top ${int(all.length)} pairs worldwide for ${esc(fmtDate(pairsState.bgpkit.snapshot_date))}${where}, ` +
+    about = `${int(rows.length)} of BGPKIT's top ${int(all.length)} pairs worldwide for ${esc(fmtDate(pairsState.bgpkit.snapshot_date))}${esc(where)}, ` +
       "ordered by invalid paths. This portal's own list did not load, so these are BGPKIT's." +
-      (region !== "world" && pairsState.apnicDate ? ` Regions from APNIC's delegated statistics of ${esc(pairsState.apnicDate)}.` : "") +
-      (index ? "" : " (The region list did not load either, so only World is offered.)");
+      (unplaced ? " They can only be filtered for APNIC and its countries, so every pair is shown." : "") +
+      (!unplaced && pairsState.apnicDate ? ` Placed with APNIC's delegated statistics of ${esc(pairsState.apnicDate)}.` : "");
   }
-  const table = !rows.length ? `<p class="muted">No invalid pair has a customer AS from ${esc(label)}${own ? " in this hour's data" : ` in BGPKIT's top ${int(all.length)} for this day`}.</p>`
+  const table = !rows.length ? `<p class="muted">No invalid pair has a customer AS in ${esc(scopeName())}${own ? " in this hour's data" : ` in BGPKIT's top ${int(all.length)} for this day`}.</p>`
     : pairsTable(pg.rows, own) + pager(pg, rows.length, 'data-list="pairs"');
-  $("#pairs").innerHTML = `${picker}${table}<p class="muted small">${about} "Radar" checks the two-hop path on Cloudflare Radar's ASPA validator.</p>`;
-  $("#pairs-region").addEventListener("change", (e) => {
-    pairsState.region = e.target.value; pairsState.page = 1;
-    try { localStorage.setItem(REGION_KEY, pairsState.region); } catch { /* storage blocked */ }
-    renderPairs();
-  });
+  $("#pairs").innerHTML = `${table}<p class="muted small">${about} "Radar" checks the two-hop path on Cloudflare Radar's ASPA validator.</p>`;
   for (const b of $("#pairs").querySelectorAll('.pager-btn[data-list="pairs"]')) {
-    b.addEventListener("click", () => { pairsState.page = Number(b.dataset.page); renderPairs(); $("#pairs").scrollIntoView({ block: "start" }); });
+    b.addEventListener("click", () => { pairsState.page = Number(b.dataset.page); renderPairs(); $("#pairs-head").scrollIntoView({ block: "start" }); });
   }
   fillNames($("#pairs"));
   fillIx($("#pairs"));
@@ -327,25 +449,30 @@ async function loadPairs() {
   }
 }
 
-/** {byAsn: Map provider -> seen, feeds, asOf} from the hygiene data for this customer, or null. */
+/** {byAsn: Map provider -> seen, feeds, asOf, group, evidence} from this hour's check of this customer, or null. */
 async function seenProviders(asn) {
   try {
-    const [shard, summary, rs] = await Promise.all([
-      getJson(`/data/validation/hygiene/asn/${Number(asn) % 100}.json`), getJson("/data/validation/hygiene/summary.json"),
-      routeServers()]);
+    const [shard, rs] = await Promise.all([getJson(`/data/validation/hygiene/asn/${Number(asn) % 100}.json`), routeServers()]);
     const a = shard?.[String(Number(asn))];
     if (!a) return null;
+    const summary = check.doc;
     const observed = new Map((a.observed || []).map((o) => [o.asn, o]));
     return { byAsn: new Map((a.declared || []).map((d) => [d.asn, !!d.seen])), observed, all: a.observed || [], rs, feeds: summary?.feeds_total ?? "",
-      asOf: summary?.as_of ? formatIST(new Date(summary.as_of)) : "" };
+      asOf: summary?.as_of ? formatIST(new Date(summary.as_of)) : "", group: a.group, evidence: a.evidence };
   } catch { return null; }
+}
+
+/** The AS's result in this hour's check, as a tag (its meaning in the tooltip). */
+function groupLine(seen) {
+  const g = seen && GROUPS[seen.group];
+  return g ? `<p class="group-line"><span class="h-group ${esc(g.tone)}" title="${esc(g.text)}">${esc(g.name)}</span>${seen.evidence ? ` ${evTag(seen.evidence)}` : ""}</p>` : "";
 }
 
 const shareText = (x) => (x == null ? "" : x < 0.001 ? "under 0.1%" : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`);
 const REL = { provider: "provider", peer: "peer", customer: "customer", unknown: "not known" };
 
 /**
- * Upstreams our feeds saw this AS send routes to that its ASPA does not list (from the hygiene data), so the
+ * Upstreams our feeds saw this AS send routes to that its ASPA does not list (from this hour's check), so the
  * holder can see which ASes to add. One table: CAIDA providers first ("Add to ASPA"), IX route servers, pairs CAIDA
  * can't classify ("Check"), then peers and customers (usually no ASPA entry).
  */
@@ -611,7 +738,7 @@ async function showAspa(asn) {
       return;
     }
     const providers = [...new Set(aspa.providers)].sort((a, b) => a - b);
-    // Was each provider seen as this AS's upstream in our own feeds? (aspa-validation's hygiene, same hour's data.)
+    // Was each provider seen as this AS's upstream in our own feeds? (aspa-validation's hourly check.)
     const seen = await seenProviders(asn);
     if (no !== lookupNo) return;
     const as0 = providers.length === 1 && providers[0] === 0;
@@ -623,6 +750,7 @@ async function showAspa(asn) {
       aspa.first_seen ? ` · since ${fmtDate(aspa.first_seen.slice(0, 10))}` : ""}`;
     // With a fan, the AS's number, name, registry and WHOIS live in its box; without one, in the chip on top.
     out.innerHTML = `<div class="aspa-card${fan ? " has-fan" : ""}">
+      ${groupLine(seen)}
       ${fan ? `<button type="button" class="png-btn" title="Save this diagram as a PNG image">⤓ Save as PNG</button>`
         : `<div class="aspa-head">${asChipWhois(asn)} <span class="muted small">${esc(rpki)}</span></div>`}
       ${isTier1(asn) ? `<p class="t1-note ${as0 ? "ok" : "warn"}">${as0
@@ -634,8 +762,7 @@ async function showAspa(asn) {
         : `${fan}${fan ? `<p class="muted small fan-rpki">${esc(rpki)} · click any AS for its WHOIS record</p>` : ""}${
           providersTable(asn, providers.filter((p) => p !== 0), seen)}
           ${seen ? `<p class="muted small">"Seen": our ${int(seen.feeds)} RIS and RouteViews feeds saw at least one route that
-            AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.
-            <a href="/hygiene/#asn=${esc(asn)}">Full comparison on the hygiene page →</a></p>
+            AS${esc(asn)} sent to that provider (its own prefixes or ones it carries), routing data as of ${esc(seen.asOf)}.</p>
             ${missingTable(asn, providers, seen)}` : ""}`}
       <div class="aspa-customers"></div>
       <p class="muted small"><a href="${RADAR}${esc(asn)}" target="_blank" rel="noopener">Check paths through AS${esc(asn)} on Cloudflare Radar →</a></p>
@@ -668,7 +795,7 @@ $("#aspa-form").addEventListener("submit", async (e) => {
     }
   }
   $("#asn").value = asn;
-  history.replaceState(null, "", `#asn=${asn}`);
+  hashSet({ asn });
   showAspa(asn);
 });
 document.addEventListener("click", (e) => {
@@ -676,40 +803,66 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   e.preventDefault();
   $("#asn").value = a.dataset.asn;
-  history.replaceState(null, "", `#asn=${a.dataset.asn}`);
+  hashSet({ asn: a.dataset.asn });
   showAspa(a.dataset.asn);
   $("#aspa-form").scrollIntoView({ behavior: "smooth", block: "start" });
 });
+// A country's name in the country table: show only that country (Back undoes it).
+document.addEventListener("click", (e) => {
+  const c = e.target.closest(".scope-cc");
+  if (!c) return;
+  e.preventDefault();
+  saveScope(); // the current scope into this history entry, so Back returns to it
+  scope.cc = c.dataset.cc;
+  saveScope(true);
+  renderScoped();
+  $("#scope").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+addEventListener("popstate", () => { scopeFromHash(); renderScoped(); });
+
+/** The banner: when the RPKI data and the hourly check are from, amber when either is missing or the check is late. */
+function renderStatus(rpki) {
+  const status = $("#aspa-status");
+  const d = check.doc;
+  const parts = [];
+  if (rpki?.as_of) {
+    parts.push(`RPKI data as of <strong>${esc(formatIST(new Date(rpki.as_of)))}</strong> (${esc(rpki.validator || "an RPKI validator")}${
+      rpki.trust_anchors?.length ? `, ${rpki.trust_anchors.length} RIR trust anchors` : ""})`);
+  }
+  const late = d && (Date.now() - new Date(d.as_of)) / 3.6e6 > LATE_HOURS;
+  if (d) parts.push(`routing data as of <strong>${esc(formatIST(new Date(d.as_of)))}</strong>, ${int(d.feeds_total)} feeds`);
+  status.className = rpki?.as_of && d && !late ? "banner" : "banner stale";
+  status.innerHTML = `${parts.join(" · ")}${parts.length ? "." : ""}${!rpki?.as_of ? " This portal's RPKI summary did not load; try reloading." : ""}${
+    !d ? " The hourly ASPA check did not load, so only the ASPA count and the pairs are shown." : ""}${late ? " The hourly update seems to be late." : ""}`;
+}
 
 (async function init() {
   wireWhois();
   // Suggestions under the box: 2 digits or 4 letters; a pick looks the AS up at once.
   attachAsnSuggest($("#asn"), { list: LOOKUP_ASNS, minLetters: 4, onPick: (asn) => {
-    history.replaceState(null, "", `#asn=${asn}`);
+    hashSet({ asn: String(asn) });
     showAspa(String(asn));
   } });
-  const status = $("#aspa-status");
-  const hashAsn = (location.hash.match(/asn=(\d+)/) || [])[1];
-  if (hashAsn) { $("#asn").value = hashAsn; showAspa(hashAsn); }
-  // A link or an edit of #asn= on this page (no reload): look that AS up. The form and clicks set the hash with
+  scopeFromHash();
+  // An #asn= link or edit on this page (no reload): look that AS up. The form and clicks set the hash with
   // replaceState, which fires no hashchange.
   addEventListener("hashchange", () => {
-    const a = (location.hash.match(/asn=(\d+)/) || [])[1];
+    const a = (location.hash.match(/asn=(?:AS)?(\d+)/i) || [])[1];
     if (!a) return;
     $("#asn").value = a;
     showAspa(a);
   });
-  const [rpki] = await Promise.all([getJson("/data/rpki/summary.json"), loadPairs().catch(() => null)]);
-  if (rpki?.aspas) renderTiles(rpki);
+  const [rpki, doc] = await Promise.all([getJson("/data/rpki/summary.json"), getJson("/data/validation/hygiene/summary.json"),
+    loadPairs().catch(() => null)]);
+  const rows = summaryRows(doc);
+  if (rows) { check.doc = doc; check.rows = rows; }
+  if (doc?.inputs?.caida_citation) $("#caida-citation").textContent = doc.inputs.caida_citation;
+  // The Look Up after the check loaded, so its card can show the AS's result in it.
+  const hashAsn = (location.hash.match(/asn=(?:AS)?(\d+)/i) || [])[1];
+  if (hashAsn) { $("#asn").value = hashAsn; showAspa(hashAsn); }
   // BGPKIT is asked only when this portal's own pairs did not load (no call to it on a normal visit).
   if (!pairsState.own) pairsState.bgpkit = await api("aspa/invalid-pairs?limit=200").catch(() => null);
-  renderPairs(); // this portal's own pairs, or BGPKIT's when ours did not load
-  if (rpki?.as_of) {
-    status.className = "banner";
-    status.innerHTML = `RPKI data as of <strong>${esc(formatIST(new Date(rpki.as_of)))}</strong>,
-      (using ${esc(rpki.validator || "an RPKI validator")}) run${rpki.trust_anchors?.length ? ` over ${rpki.trust_anchors.length} RIR trust anchors` : ""}.`;
-  } else {
-    status.className = "banner stale";
-    status.textContent = "This portal's RPKI summary did not load, so the ASPA count is missing. Try reloading.";
-  }
+  if (!check.doc && rpki?.aspas) renderRpkiTile(rpki);
+  renderScoped();
+  renderStatus(rpki);
 })();

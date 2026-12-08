@@ -1,21 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { regionIndex, pairsIn, ownPairs, OWN_INDEX, PAIR_REGIONS, markHop, detailsKey, pageOf, PAGE_SIZE, prefixRows, registryIndex, prefixGroups } from "../../site/assets/pairregions.js";
+import { regionIndex, pairsIn, ownPairs, OWN_INDEX, markHop, detailsKey, pageOf, PAGE_SIZE, prefixRows, registryIndex, prefixGroups } from "../../site/assets/pairregions.js";
 
 const doc = { cc: { IN: [[9583, 3], [133000, 10]], JP: [[173, 1]], AU: [[1221, 1]] } };
 const row = (customer_asn) => ({ customer_asn });
 
-test("regionIndex: India and the whole APNIC region from delegated ranges (BGPKIT fallback)", () => {
+const IN = { rir: "apnic", cc: "IN" }, AP = { rir: "apnic", cc: "" }, WORLD = { rir: "all", cc: "" };
+
+test("regionIndex: an APNIC country and the whole APNIC region from delegated ranges (BGPKIT fallback)", () => {
   const ix = regionIndex(doc);
-  assert.equal(ix.IN(row(9585)), true);
-  assert.equal(ix.IN(row(9586)), false);
-  assert.equal(ix.IN(row("133009")), true);
-  assert.equal(ix.AP(row(173)), true);
-  assert.equal(ix.AP(row(1221)), true);
-  assert.equal(ix.AP(row(7018)), false);
+  assert.equal(ix(row(9585), IN), true);
+  assert.equal(ix(row(9586), IN), false);
+  assert.equal(ix(row("133009"), IN), true);
+  assert.equal(ix(row(173), AP), true);
+  assert.equal(ix(row(1221), AP), true);
+  assert.equal(ix(row(7018), AP), false);
+  assert.equal(ix(row(7018), WORLD), true);
+  assert.equal(ix(row(9585), { rir: "all", cc: "IN" }), true);
+  assert.equal(ix(row(7018), { rir: "arin", cc: "" }), null); // APNIC's data can't tell
+  assert.equal(ix(row(7018), { rir: "apnic", cc: "US" }), null);
   assert.equal(regionIndex(null), null);
   assert.equal(regionIndex({ cc: {} }), null);
-  assert.deepEqual(PAIR_REGIONS.map(([k]) => k), ["IN", "AP", "world"]);
 });
 
 test("pairsIn filters on the customer AS and sorts by invalid paths", () => {
@@ -26,10 +31,10 @@ test("pairsIn filters on the customer AS and sorts by invalid paths", () => {
     { customer_asn: 173, provider_asn: 9583, invalid_paths: 50, invalid_observations: 7 }, // Indian provider only
   ];
   const ix = regionIndex(doc);
-  assert.deepEqual(pairsIn(rows, "IN", ix).map((r) => r.customer_asn), [133001, 9583]);
-  assert.deepEqual(pairsIn(rows, "AP", ix).map((r) => r.customer_asn), [173, 133001, 9583]); // tie on paths: observations
-  assert.deepEqual(pairsIn(rows, "world", ix).map((r) => r.customer_asn), [7018, 173, 133001, 9583]);
-  assert.equal(pairsIn(rows, "IN", null).length, 4); // no region data: everything
+  assert.deepEqual(pairsIn(rows, IN, ix).map((r) => r.customer_asn), [133001, 9583]);
+  assert.deepEqual(pairsIn(rows, AP, ix).map((r) => r.customer_asn), [173, 133001, 9583]); // tie on paths: observations
+  assert.deepEqual(pairsIn(rows, WORLD, ix).map((r) => r.customer_asn), [7018, 173, 133001, 9583]);
+  assert.equal(pairsIn(rows, IN, null).length, 4); // no region data: everything
 });
 
 test("ownPairs reads the portal's own file; regions come from the customer's country and registry", () => {
@@ -42,9 +47,11 @@ test("ownPairs reads the portal's own file; regions come from the customer's cou
   });
   assert.deepEqual(own[1], { customer_asn: 153292, provider_asn: 140148, invalid_paths: 15, routes: 28, feeds: 9,
     first_observed: "2026-11-28T20:13:01+05:30", cc: "IN", rir: "apnic" });
-  assert.deepEqual(pairsIn(own, "IN", OWN_INDEX).map((r) => r.customer_asn), [153292]);
-  assert.deepEqual(pairsIn(own, "AP", OWN_INDEX).map((r) => r.customer_asn), [58717, 153292]);
-  assert.deepEqual(pairsIn(own, "world", OWN_INDEX).map((r) => r.customer_asn), [58717, 207841, 153292]); // tie: routes
+  assert.deepEqual(pairsIn(own, IN, OWN_INDEX).map((r) => r.customer_asn), [153292]);
+  assert.deepEqual(pairsIn(own, { rir: "ripencc", cc: "" }, OWN_INDEX).map((r) => r.customer_asn), [207841]);
+  assert.deepEqual(pairsIn(own, { rir: "all", cc: "BD" }, OWN_INDEX).map((r) => r.customer_asn), [58717]);
+  assert.deepEqual(pairsIn(own, AP, OWN_INDEX).map((r) => r.customer_asn), [58717, 153292]);
+  assert.deepEqual(pairsIn(own, WORLD, OWN_INDEX).map((r) => r.customer_asn), [58717, 207841, 153292]); // tie: routes
   // With the breadth fields the build adds.
   const wide = ownPairs({ schema_version: 1, fields: ["customer", "provider", "invalid_paths", "routes", "feeds", "first_observed",
     "customer_cc", "customer_rir", "prefixes", "origins"], pairs: [[17747, 45117, 14, 160, 7, null, "IN", "apnic", 27, 2]] });
@@ -80,10 +87,10 @@ test("pairsIn sorts on prefixes, then feeds, then origin ASes when the counts ar
     { customer_asn: 2, invalid_paths: 18, prefixes: 40, feeds: 10, origins: 1 },
     { customer_asn: 3, invalid_paths: 900, prefixes: 5, feeds: 17, origins: 9 },
   ];
-  assert.deepEqual(pairsIn(rows, "world", null).map((r) => r.customer_asn), [2, 1, 3]);
+  assert.deepEqual(pairsIn(rows, WORLD, null).map((r) => r.customer_asn), [2, 1, 3]);
   // Without prefix counts (details didn't load): invalid paths as before.
   const old = rows.map(({ prefixes, ...r }) => r);
-  assert.deepEqual(pairsIn(old, "world", null).map((r) => r.customer_asn), [3, 1, 2]);
+  assert.deepEqual(pairsIn(old, WORLD, null).map((r) => r.customer_asn), [3, 1, 2]);
 });
 
 test("prefixRows: one row per prefix with its feeds, invalid/seen and paths through the pair", () => {
