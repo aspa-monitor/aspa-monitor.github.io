@@ -9,6 +9,8 @@ import os
 import re
 import shutil
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 from pathlib import Path
 
 from pipeline import alerts, asnames, aspa, asregions, portal, rov, rpki, validation
@@ -70,12 +72,22 @@ def stamp_built(out: Path, built_at: str) -> None:
 # Peer colours are handed out per search in the browser (peergroups.colourSlots), so the manifest carries none.
 
 
-def build_ris(work: Path, out: Path) -> dict:
+# Feeds are sharded in parallel, one per process: each is independent and writes only its own folder. Capped at 4
+# (GitHub's runner has 4 cores; one feed peaks near 1.7 GB, so 4 at once stay well inside its 16 GB).
+RIS_JOBS = max(1, min(4, os.cpu_count() or 1))
+
+
+def build_ris(work: Path, out: Path, jobs: int = RIS_JOBS) -> dict:
     upstream = json.loads((work / "manifest.json").read_text())
     fetch.check_manifest(upstream)
+    srcs = upstream["sources"]
+    if jobs > 1 and len(srcs) > 1:
+        with ProcessPoolExecutor(max_workers=min(jobs, len(srcs))) as pool:
+            done = list(pool.map(shard.shard_source, srcs, repeat(work), repeat(out)))
+    else:
+        done = [shard.shard_source(src, work, out) for src in srcs]
     sources = []
-    for src in upstream["sources"]:
-        summary = shard.shard_source(src, work, out)
+    for summary in done:  # manifest order, whatever order the feeds finished in
         print(f"{summary['name']}: {summary['routes']} routes, {summary['files']} files, "
               f"{summary['site_bytes'] / 1e6:.1f} MB")
         sources.append(summary)

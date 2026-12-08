@@ -135,6 +135,32 @@ class ShardSourceTest(unittest.TestCase):
             self.assertEqual(v6["routes"][0][1], 1)
 
 
+class BuildRisParallelTest(unittest.TestCase):
+    def test_parallel_matches_serial_in_manifest_order(self):
+        from pipeline import build_site
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            work.mkdir()
+            sources = []
+            for i, (asn, prefix) in enumerate([(7018, "1.0.0.0/24"), (3356, "8.8.8.0/24"), (174, "2001:db8::/32")]):
+                afi = "6" if ":" in prefix else "4"
+                write_gz(work / f"r{i}.tsv.gz", ROUTES_HEADER +
+                         f"{afi}\t{prefix}\t10.0.0.{i}\t{asn}\tp1\t13335\t\t\t\t\t\t1795507729\n")
+                write_gz(work / f"p{i}.tsv.gz", PATHS_HEADER + f"p1\t{asn} 13335\t{asn} 13335\t2\t13335\t\t\t1\t0\n")
+                sources.append({"name": f"s{i}_AS{asn}", "collector": "rrc00", "peer_asn": asn,
+                                "as_of": "2026-11-24T21:15:00+05:30",
+                                "files": {"routes": {"asset": f"r{i}.tsv.gz"}, "paths": {"asset": f"p{i}.tsv.gz"}}})
+            (work / "manifest.json").write_text(json.dumps({
+                "schema_version": 1, "generated_at": "2026-11-24T21:22:45+05:30", "as_of": "2026-11-24T21:15:00+05:30",
+                "sources": sources}))
+            serial = build_site.build_ris(work, Path(tmp) / "one", jobs=1)
+            parallel = build_site.build_ris(work, Path(tmp) / "many", jobs=3)
+            self.assertEqual([s["name"] for s in parallel["sources"]], ["s0_AS7018", "s1_AS3356", "s2_AS174"])
+            self.assertEqual(parallel["sources"], serial["sources"])
+            files = lambda d: sorted(p.relative_to(d).as_posix() for p in d.rglob("*") if p.is_file())
+            self.assertEqual(files(Path(tmp) / "many"), files(Path(tmp) / "one"))
+
+
 class ManifestCheckTest(unittest.TestCase):
     def good(self):
         return {"schema_version": 1, "generated_at": "2026-11-24T21:22:45+05:30", "as_of": "2026-11-24T21:15:00+05:30",

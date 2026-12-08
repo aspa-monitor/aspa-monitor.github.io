@@ -129,13 +129,15 @@ def plan_blocks(routes, width: int, base: int):
 
 
 BLOCK_SUFFIX = ".json.gz"
+# Level 6: about 3x faster than 9 on these blocks for files about 4% bigger (measured 2026-12-08).
+GZIP_LEVEL = 6
 
 
 def _write_json(path: Path, obj, compress: bool = False) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     data = json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode()
     if compress:
-        data = gzip.compress(data, compresslevel=9, mtime=0)
+        data = gzip.compress(data, compresslevel=GZIP_LEVEL, mtime=0)
     path.write_bytes(data)
     return len(data)
 
