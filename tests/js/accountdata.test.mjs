@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { holderOf, liveLogin, ourStatus, pdbSummary, permsText, plural, rovFindings } from "../../site/assets/accountdata.js";
 
-const GROUPS = { match: { name: "Matches what we see", tone: "ok" }, under_declared: { name: "Observed provider not in ASPA", tone: "warn" } };
+const GROUPS = { match: { name: "Matches what we see", tone: "ok" }, under_declared: { name: "Incomplete ASPA", tone: "warn" } };
 
 test("liveLogin keeps only a complete, unexpired sign-in", () => {
   const now = Date.parse("2026-12-05T10:00:00Z");

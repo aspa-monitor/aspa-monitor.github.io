@@ -22,9 +22,9 @@ export const RIRS = [["apnic", "APNIC"], ["afrinic", "AFRINIC"], ["arin", "ARIN"
 
 // What each group means, in neutral words: this describes routing data, not intent.
 export const GROUPS = {
-  under_declared: { name: "Observed provider not in ASPA", tone: "warn",
+  under_declared: { name: "Incomplete ASPA", tone: "warn",
     text: "An upstream that CAIDA labels a provider was seen in our feeds, and the ASPA does not list it." },
-  under_and_over: { name: "Observed provider not in ASPA, listed one not seen", tone: "warn",
+  under_and_over: { name: "Incomplete ASPA (also lists a provider not seen)", tone: "warn",
     text: "As above, and the ASPA also lists a provider that was not seen (allowed; often a backup)." },
   as0: { name: "ASPA says no providers (AS0)", tone: "info",
     text: "The ASPA lists only AS0, meaning the AS has no providers. Upstreams seen are still shown." },
@@ -57,7 +57,7 @@ export function groupCounts(rows) {
   return out;
 }
 
-/** Per country: [{cc, total, missing (ASes with an observed provider not in ASPA), ...groups}], most ASPAs first. */
+/** Per country: [{cc, total, missing (ASes with an incomplete ASPA: a provider seen, not listed), ...groups}], most ASPAs first. */
 export function byCountry(rows) {
   const m = new Map();
   for (const r of rows) {

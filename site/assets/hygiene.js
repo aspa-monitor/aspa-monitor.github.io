@@ -88,14 +88,21 @@ function renderControls() {
   });
 }
 
+// Hover text for the "Incomplete ASPA" tile.
+const MISSING_NOTE = "ASes whose ASPA leaves out a provider they actually use: our feeds see routes from the AS through an "
+  + "upstream that CAIDA labels its provider, and the ASPA does not list it. Routes through that provider could be marked "
+  + "ASPA-invalid. Listing extra providers we don't see (backup links) is allowed and is not counted here.";
+
 function renderTiles(rows) {
   const c = groupCounts(rows);
-  const tile = (v, l, s) => `<div class="tile"><div class="tile-value">${esc(v)}</div><div class="tile-label">${esc(l)}</div>` +
+  const tile = (v, l, s, note, warn) => `<div class="tile${warn ? " warn" : ""}"><div class="tile-value">${esc(v)}</div><div class="tile-label">${note
+    ? `<span class="has-note" title="${esc(note)}">${esc(l)}</span>` : esc(l)}</div>` +
     `<div class="tile-sub muted small">${esc(s)}</div></div>`;
   const share = (n) => (c.total ? `${Math.round((n / c.total) * 100)}% of these ASPAs` : "");
   $("#hygiene-tiles").innerHTML = [
     tile(int(c.total), "ASPAs", state.cc ? country(state.cc) : RIR_NAME[state.rir]),
-    tile(int(c.under_declared + c.under_and_over), "Observed provider not in ASPA", share(c.under_declared + c.under_and_over)),
+    tile(int(c.under_declared + c.under_and_over), "Incomplete ASPA", share(c.under_declared + c.under_and_over), MISSING_NOTE,
+      c.under_declared + c.under_and_over > 0),
     tile(int(c.match), "Match what we see", share(c.match)),
     tile(int(c.over_declared_only), "List providers not seen", share(c.over_declared_only)),
     tile(int(c.as0), "AS0 (no providers)", share(c.as0)),
@@ -106,12 +113,12 @@ function renderTiles(rows) {
 function renderCountries(rows) {
   const ccs = byCountry(rows).slice(0, state.cc ? 1 : 30);
   $("#hygiene-countries").innerHTML = !ccs.length ? '<p class="muted">No ASPAs here.</p>' :
-    `<table class="list stack"><thead><tr><th>${ccLabel("Country")}</th><th class="num">ASPAs</th><th class="num">Observed provider not in ASPA</th>
+    `<table class="list stack"><thead><tr><th>${ccLabel("Country")}</th><th class="num">ASPAs</th><th class="num">Incomplete ASPA</th>
       <th class="num">Match</th><th class="num">Lists providers not seen</th><th class="num">AS0</th><th class="num">No upstream seen</th></tr></thead>
       <tbody>${ccs.map((c) => `<tr><td data-label="Country">${state.cc ? `<strong>${esc(country(c.cc))}</strong>
           <a href="#" class="h-cc h-cc-all small" data-cc="" title="Back to every country">Show all countries</a>`
         : `<a href="#cc=${esc(c.cc)}" class="h-cc" data-cc="${esc(c.cc)}" title="Show only ${esc(country(c.cc))}'s ASPAs">${esc(country(c.cc))}</a>`}</td>
-        <td class="num" data-label="ASPAs">${int(c.total)}</td><td class="num" data-label="Provider not in ASPA">${int(c.under_declared + c.under_and_over)}</td>
+        <td class="num" data-label="ASPAs">${int(c.total)}</td><td class="num" data-label="Incomplete ASPA">${int(c.under_declared + c.under_and_over)}</td>
         <td class="num" data-label="Match">${int(c.match)}</td><td class="num" data-label="Lists providers not seen">${int(c.over_declared_only)}</td>
         <td class="num" data-label="AS0">${int(c.as0)}</td><td class="num" data-label="No upstream seen">${int(c.not_visible)}</td></tr>`).join("")}</tbody></table>` +
     (!state.cc && byCountry(rows).length > 30 ? '<p class="muted small">The 30 countries with the most ASPAs; pick another under Country.</p>' : "");
@@ -119,9 +126,9 @@ function renderCountries(rows) {
 
 function missingTable(items) {
   const total = state.doc.feeds_total;
-  return `<table class="list stack"><thead><tr><th>AS</th><th>Country</th><th>Observed provider not in ASPA</th><th>Evidence</th><th></th></tr></thead>
+  return `<table class="list stack"><thead><tr><th>AS</th><th>Country</th><th>Missing provider (seen, not in ASPA)</th><th>Evidence</th><th></th></tr></thead>
     <tbody>${items.map((i) => `<tr><td data-label="AS">${asChip(i.asn)}</td><td data-label="Country">${esc(country(i.cc))}</td>
-      <td data-label="Not in ASPA">${i.providers.map((p) => `<div class="h-miss">${asChip(p.asn)}
+      <td data-label="Missing provider">${i.providers.map((p) => `<div class="h-miss">${asChip(p.asn)}
         <span class="muted small">seen by ${int(p.feeds)} of ${int(total)} feeds, ${pct(p.share)} of its routes</span></div>`).join("")}</td>
       <td data-label="Evidence">${evTag(i.evidence)}</td>
       <td><a href="#asn=${esc(i.asn)}" class="h-card" data-asn="${esc(i.asn)}">Details</a></td></tr>`).join("")}</tbody></table>`;

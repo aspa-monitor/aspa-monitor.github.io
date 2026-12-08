@@ -395,6 +395,10 @@ h1.hero {
 .tile-value { font-size: 1.75rem; font-weight: 750; letter-spacing: -0.02em; line-height: 1.15; }
 .tile-label { font-weight: 650; margin-top: 4px; }
 .tile-sub { margin-top: 2px; }
+/* A tile that counts a point of concern (Incomplete ASPA on /hygiene/): amber, not just information. */
+.tile.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  border-left: 4px solid var(--warn); }
+.tile.warn .tile-value, .tile.warn .tile-label { color: var(--warn); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
 .dot.none { background: var(--v-none); }
 .dot.partial { background: var(--v-partial); }
