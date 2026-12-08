@@ -141,20 +141,30 @@ function renderRpkiTile(rpki) {
     <div class="tile-sub muted small">valid now, all RIRs</div></div>`;
 }
 
-/** The Incomplete ASPAs list for the scope, with the invalid pairs each missing provider causes in BGP. */
-function renderIncomplete(rows) {
+// The Incomplete ASPAs list on screen: its scope's rows and the page of each part (strong/partial, and low evidence).
+const incState = { rows: [], page: { main: 1, weak: 1 } };
+
+/** The Incomplete ASPAs list for the scope, with the invalid pairs each missing provider causes in BGP; 10 a page. */
+function renderIncomplete(rows = incState.rows) {
+  incState.rows = rows;
   const box = $("#incomplete");
   if (!check.doc) { box.innerHTML = '<p class="muted">The hourly ASPA check is not available right now.</p>'; return; }
   const { confirmed, weak } = missingLists(rows, check.doc.missing || {});
   const total = check.doc.feeds_total;
   const effects = pairEffects(pairsState.own);
-  const unit = pairsState.own?.every((r) => r.prefixes != null) ? ["prefix", "prefixes"] : ["invalid path", "invalid paths"];
+  // "4 prefixes invalid via AS18229"; without the pairs' prefix counts, "20 invalid paths via AS18229".
+  const unit = pairsState.own?.every((r) => r.prefixes != null) ? ["prefix invalid", "prefixes invalid"] : ["invalid path", "invalid paths"];
   const effect = (i) => i.providers.map((p) => {
     const n = effects.get(`${i.asn}-${p.asn}`);
-    return n ? `<div class="small">${int(n)} ${unit[n === 1 ? 0 : 1]} invalid via AS${esc(p.asn)}</div>` : "";
+    return n ? `<div class="small">${int(n)} ${unit[n === 1 ? 0 : 1]} via AS${esc(p.asn)}</div>` : "";
   }).join("") || '<span class="muted small">none in this hour\'s pairs</span>';
   const withCc = !scope.cc;
-  const table = (items) => `<table class="list stack"><thead><tr><th>AS</th>${withCc ? `<th>${ccLabel("Country")}</th>` : ""}
+  const table = (all, part) => {
+    const pg = pageOf(all, incState.page[part]);
+    incState.page[part] = pg.page;
+    return tableRows(pg.rows) + pager(pg, all.length, `data-list="inc-${part}"`);
+  };
+  const tableRows = (items) => `<table class="list stack"><thead><tr><th>AS</th>${withCc ? `<th>${ccLabel("Country")}</th>` : ""}
     <th>Provider seen, not in its ASPA</th><th>Evidence</th><th>Effect in BGP</th><th></th></tr></thead>
     <tbody>${items.map((i) => `<tr><td data-label="AS">${asChipWhois(i.asn)}</td>${withCc ? `<td data-label="Country">${esc(country(i.cc))}</td>` : ""}
       <td data-label="Provider not in ASPA">${i.providers.map((p) => `<div class="h-miss">${asChip(p.asn)}
@@ -162,11 +172,20 @@ function renderIncomplete(rows) {
       <td data-label="Evidence">${evTag(i.evidence)}</td><td data-label="Effect in BGP">${effect(i)}</td>
       <td><a href="#asn=${esc(i.asn)}" class="show-aspa" data-asn="${esc(i.asn)}">Look up</a></td></tr>`).join("")}</tbody></table>`;
   box.innerHTML = `<p class="small h-scope">Showing <strong>${esc(scopeName())}</strong>, as picked at the top of the page.</p>` +
-    (confirmed.length ? table(confirmed) : `<p class="muted">No incomplete ASPA with strong or partial evidence in ${esc(scopeName())}.</p>`) +
+    (confirmed.length ? table(confirmed, "main") : `<p class="muted">No incomplete ASPA with strong or partial evidence in ${esc(scopeName())}.</p>`) +
     (weak.length ? `<details class="h-weak"><summary>Low evidence: ${int(weak.length)} more, each seen by only a few feeds</summary>
       <p class="muted small">These hops were seen by fewer than a quarter of our feeds. They may be backup or regional links that
-        most of the Internet never sees, and cannot be confirmed from collector data.</p>${table(weak)}</details>` : "");
+        most of the Internet never sees, and cannot be confirmed from collector data.</p>${table(weak, "weak")}</details>` : "");
   fillChips(box);
+  for (const b of box.querySelectorAll('.pager-btn[data-list^="inc-"]')) {
+    b.addEventListener("click", () => {
+      const part = b.dataset.list.slice(4);
+      incState.page[part] = Number(b.dataset.page);
+      renderIncomplete();
+      if (part === "weak") $("#incomplete .h-weak").open = true;
+      (part === "weak" ? $("#incomplete .h-weak") : $("#incomplete-head")).scrollIntoView({ block: "start" });
+    });
+  }
 }
 
 /** Countries of the picked registry (most ASPAs first, 30 at most); a country's name sets the scope to it. */
@@ -193,6 +212,7 @@ function renderScoped() {
     renderScope();
     const rows = inScope(check.rows, scope.rir, scope.cc);
     renderTiles(rows, pairsState.own ? pairsIn(pairsState.own, scope, OWN_INDEX).length : null);
+    incState.page = { main: 1, weak: 1 };
     renderIncomplete(rows);
   }
   renderCountries();
