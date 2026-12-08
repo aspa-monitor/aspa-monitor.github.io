@@ -16,7 +16,7 @@ import { formatIST } from "./timefmt.js";
 import { showCustomers } from "./aspacustomers.js";
 import { FAN, capNodes, renderFan, splitName } from "./aspafan.js";
 import { download, fanPng } from "./fanpng.js";
-import { whoisButton, wireWhois } from "./whois.js";
+import { whoisButton, whoisChip, wireWhois } from "./whois.js";
 import { attachAsnSuggest, loadAsnList, suggest } from "./asnsuggest.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
@@ -166,12 +166,12 @@ function renderIncomplete(rows = incState.rows) {
   };
   const tableRows = (items) => `<table class="list stack"><thead><tr><th>AS</th>${withCc ? `<th>${ccLabel("Country")}</th>` : ""}
     <th>Provider seen, not in its ASPA</th><th>Evidence</th><th>Effect in BGP</th><th></th></tr></thead>
-    <tbody>${items.map((i) => `<tr><td data-label="AS">${asChipWhois(i.asn)}</td>${withCc ? `<td data-label="Country">${esc(country(i.cc))}</td>` : ""}
-      <td data-label="Provider not in ASPA">${i.providers.map((p) => `<div class="h-miss">${asChip(p.asn)}
+    <tbody>${items.map((i) => `<tr><td data-label="AS">${whoisChip(i.asn, asChip(i.asn))}</td>${withCc ? `<td data-label="Country">${esc(country(i.cc))}</td>` : ""}
+      <td data-label="Provider not in ASPA">${i.providers.map((p) => `<div class="h-miss">${whoisChip(p.asn, asChip(p.asn))}
         <span class="muted small">seen by ${int(p.feeds)} of ${int(total)} feeds, ${shareText(p.share)} of its routes</span></div>`).join("")}</td>
       <td data-label="Evidence">${evTag(i.evidence)}</td><td data-label="Effect in BGP">${effect(i)}</td>
       <td><a href="#asn=${esc(i.asn)}" class="show-aspa" data-asn="${esc(i.asn)}">Look up</a></td></tr>`).join("")}</tbody></table>`;
-  box.innerHTML = `<p class="small h-scope">Showing <strong>${esc(scopeName())}</strong>, as picked at the top of the page.</p>` +
+  box.innerHTML = `<p class="small h-scope">Showing <strong>${esc(scopeName())}</strong>, as picked at the top of the page. Click any AS for its WHOIS record.</p>` +
     (confirmed.length ? table(confirmed, "main") : `<p class="muted">No incomplete ASPA with strong or partial evidence in ${esc(scopeName())}.</p>`) +
     (weak.length ? `<details class="h-weak"><summary>Low evidence: ${int(weak.length)} more, each seen by only a few feeds</summary>
       <p class="muted small">These hops were seen by fewer than a quarter of our feeds. They may be backup or regional links that
