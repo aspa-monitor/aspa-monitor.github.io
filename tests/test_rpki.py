@@ -65,5 +65,36 @@ class TestRpkiCustomers(unittest.TestCase):
             self.assertFalse(rpki.build_customers(Path(d), Path(d) / "out"))
 
 
+class TestRpkiAspas(unittest.TestCase):
+    def test_per_customer_shards_with_history(self):
+        m = {**MANIFEST, "counts": {**MANIFEST["counts"], "aspas": 2}}
+        aspas = {"schema_version": 1, "as_of": MANIFEST["as_of"], "count": 2, "aspas": [
+            {"customer_asn": 14789, "providers": [13335, 174], "tas": ["arin"]},
+            {"customer_asn": 17747, "providers": [0], "tas": ["apnic"]}]}
+        history = {"customers": {
+            "14789": {"first_seen": "2026-04-27T05:38:15+05:30", "last_change": "2026-12-08T06:02:59+05:30", "present": True},
+            "6989": {"first_seen": "2026-10-01T00:00:00+05:30", "last_seen": "2026-11-01T00:00:00+05:30", "present": False}}}
+        shards = rpki.aspa_shards(aspas, m, history)
+        self.assertEqual(shards[89]["aspas"]["14789"], {"providers": [174, 13335], "tas": ["arin"],
+                         "first_seen": "2026-04-27T05:38:15+05:30", "last_change": "2026-12-08T06:02:59+05:30"})
+        self.assertEqual(shards[47]["aspas"]["17747"]["first_seen"], None)  # not in the history
+        self.assertEqual(shards[89]["withdrawn"], {"6989": "2026-11-01T00:00:00+05:30"})
+        self.assertEqual(rpki.aspa_shards(aspas, m)[89]["withdrawn"], {})  # no history: no dates, nothing withdrawn
+        with self.assertRaises(ValueError):
+            rpki.aspa_shards(aspas, MANIFEST)  # manifest says 4448
+
+    def test_every_shard_file_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            work, out = Path(d) / "w", Path(d) / "o"
+            work.mkdir()
+            m = {**MANIFEST, "counts": {**MANIFEST["counts"], "aspas": 1}}
+            (work / "manifest.json").write_text(json.dumps(m))
+            (work / "aspas.json").write_text(json.dumps({"schema_version": 1, "as_of": m["as_of"], "count": 1,
+                                                          "aspas": [{"customer_asn": 5, "providers": [7], "tas": ["ripe"]}]}))
+            self.assertTrue(rpki.build_aspas(work, out))
+            self.assertEqual(len(list((out / "aspas").glob("*.json"))), 100)
+            self.assertEqual(json.loads((out / "aspas" / "39.json").read_text())["aspas"], {})
+
+
 if __name__ == "__main__":
     unittest.main()

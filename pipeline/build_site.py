@@ -172,6 +172,7 @@ def main(argv=None) -> int:
     asregions.build_ixrs(args.ixrs, args.out / "data" / "asregions")
     rpki.build(args.rpki, args.out / "data" / "rpki")
     rpki.build_customers(args.rpki, args.out / "data" / "rpki")
+    rpki.build_aspas(args.rpki, args.out / "data" / "rpki")
     validation.build(args.validation, args.out / "data" / "validation")
     validation.build_details(args.validation, args.out / "data" / "validation")  # after build(): checks against it
     validation.build_hygiene(args.validation, args.out / "data" / "validation")

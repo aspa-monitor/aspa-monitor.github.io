@@ -1,6 +1,6 @@
-// ASPA statistics page. Own data: the ASPA count (rpki-aspa-data, data/rpki/summary.json) and the invalid pairs
-// (aspa-validation). The free BGPKIT API (client and 30-minute cache in bgpkit.js) serves the ASPA Look Up and,
-// only when our pairs did not load, its top pairs.
+// ASPA statistics page. Own data: the ASPA count (rpki-aspa-data, data/rpki/summary.json), the ASPA Look Up
+// (rpki-aspa-data by customer, data/rpki/aspas/<asn % 100>.json) and the invalid pairs (aspa-validation). The free
+// BGPKIT API (client and 30-minute cache in bgpkit.js) serves only the top pairs, when ours did not load.
 import { asName, clipName, fillNames, shortName } from "./asnames.js";
 import { api } from "./bgpkit.js";
 import { OWN_INDEX, PAGE_SIZE, PAIR_REGIONS, detailsKey, markHop, ownPairs, pageOf, pairsIn, prefixGroups, regionIndex,
@@ -497,35 +497,52 @@ function providersTable(asn, providers, seen) {
         <td data-label="In our feeds"><div class="seen-cell">${r.html}</div></td></tr>`).join("")}</tbody></table>`;
 }
 
+// This portal's ASPAs by customer, from its own rpki-client run: one file per asn % 100, loaded once.
+const aspaShards = new Map();
+function loadAspa(asn) {
+  const n = Number(asn) % 100;
+  if (!aspaShards.has(n)) {
+    aspaShards.set(n, fetch(`/data/rpki/aspas/${n}.json`).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }).catch((e) => { aspaShards.delete(n); throw e; }));
+  }
+  return aspaShards.get(n).then((d) => ({ aspa: d.aspas?.[asn] || null, withdrawn: d.withdrawn?.[asn] || null }));
+}
+
+let lookupNo = 0; // a newer lookup (hash change, click) wins over one still loading
 async function showAspa(asn) {
   const out = $("#aspa-result");
+  const no = ++lookupNo;
   if (!/^\d+$/.test(asn) || Number(asn) < 1 || Number(asn) > 4294967295) {
     out.innerHTML = '<p class="error">Enter an AS number, for example 148000.</p>';
     return;
   }
   out.innerHTML = `<p class="muted">Looking up the ASPA of AS${esc(asn)}…</p>`;
   try {
-    const res = await api(`aspa/provider-sets?customer=${asn}&limit=500`);
-    const current = (res.data || []).filter((r) => r.last_seen == null);
-    if (!current.length) {
-      const old = (res.data || []).length;
+    const { aspa, withdrawn } = await loadAspa(asn);
+    if (no !== lookupNo) return;
+    if (!aspa) {
+      const old = withdrawn ? ` (it did until ${fmtDate(withdrawn.slice(0, 10))})` : "";
       out.innerHTML = `<div class="aspa-card"><div class="aspa-head">${asChipWhois(asn)}</div>
-        <p class="notice">AS${esc(asn)} publishes no ASPA today${old ? " (it did earlier)" : ""}.
+        <p class="notice">AS${esc(asn)} publishes no ASPA today${old}.
         Paths through it cannot be checked with ASPA.${isTier1(asn) ? ` As a Tier 1 network it buys no transit, so its ASPA
         would be AS0 only (no providers).` : ""}</p><div class="aspa-customers"></div></div>`;
       fillChips(out);
       showCustomers(out.querySelector(".aspa-customers"), asn, asChip, fillChips);
       return;
     }
-    const providers = [...new Set(current.map((r) => r.provider_asn))].sort((a, b) => a - b);
+    const providers = [...new Set(aspa.providers)].sort((a, b) => a - b);
     // Was each provider seen as this AS's upstream in our own feeds? (aspa-validation's hygiene, same hour's data.)
     const seen = await seenProviders(asn);
-    const since = current.map((r) => r.first_seen).sort()[0];
+    if (no !== lookupNo) return;
     const as0 = providers.length === 1 && providers[0] === 0;
     const registry = (await registriesP)?.(asn) || null;
+    if (no !== lookupNo) return;
     const fan = as0 ? "" : providersFan(asn, providers.filter((p) => p !== 0), seen, registry);
-    const taNames = [...new Set(current.map((r) => TA_NAMES[r.ta] || String(r.ta).toUpperCase()))].join(" and ");
-    const rpki = `ASPA record is under the ${taNames} RPKI hierarchy · since ${fmtDate(since)}`;
+    const taNames = [...new Set((aspa.tas || []).map((t) => TA_NAMES[t] || String(t).toUpperCase()))].join(" and ");
+    const rpki = `ASPA record is ${taNames ? `under the ${taNames} RPKI hierarchy` : "in the RPKI"}${
+      aspa.first_seen ? ` · since ${fmtDate(aspa.first_seen.slice(0, 10))}` : ""}`;
     // With a fan, the AS's number, name, registry and WHOIS live in its box; without one, in the chip on top.
     out.innerHTML = `<div class="aspa-card${fan ? " has-fan" : ""}">
       ${fan ? `<button type="button" class="png-btn" title="Save this diagram as a PNG image">⤓ Save as PNG</button>`
@@ -554,7 +571,8 @@ async function showAspa(asn) {
     });
     showCustomers(out.querySelector(".aspa-customers"), asn, asChip, fillChips);
   } catch (e) {
-    out.innerHTML = `<p class="error">BGPKIT did not answer (${esc(e.message)}). Try again in a minute.</p>`;
+    if (no !== lookupNo) return;
+    out.innerHTML = `<p class="error">This portal's ASPA data did not load (${esc(e.message)}). Try again in a minute.</p>`;
   }
 }
 
@@ -580,6 +598,14 @@ document.addEventListener("click", (e) => {
   const status = $("#aspa-status");
   const hashAsn = (location.hash.match(/asn=(\d+)/) || [])[1];
   if (hashAsn) { $("#asn").value = hashAsn; showAspa(hashAsn); }
+  // A link or an edit of #asn= on this page (no reload): look that AS up. The form and clicks set the hash with
+  // replaceState, which fires no hashchange.
+  addEventListener("hashchange", () => {
+    const a = (location.hash.match(/asn=(\d+)/) || [])[1];
+    if (!a) return;
+    $("#asn").value = a;
+    showAspa(a);
+  });
   const [rpki, pairs] = await Promise.all([
     getJson("/data/rpki/summary.json"), api("aspa/invalid-pairs?limit=200").catch(() => null), loadPairs().catch(() => null),
   ]);
