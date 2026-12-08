@@ -171,7 +171,7 @@ async function showCard(asn) {
   if (!a) {
     out.innerHTML = `<div class="h-card-box"><h3><span class="asn-w">${asChip(asn)}${whoisButton(asn)}</span></h3>
       <p>AS${esc(asn)} has no ASPA in this hour's data, so there is nothing to compare.
-      <a href="/aspa/#asn=${esc(asn)}">Check its ASPA on the ASPA page</a> (BGPKIT's daily view).</p>
+      <a href="/aspa/#asn=${esc(asn)}">Check its ASPA on the ASPA page</a>.</p>
       <div class="h-customers"></div></div>`;
     fillNames(out);
     fillIx(out);

@@ -699,11 +699,10 @@ document.addEventListener("click", (e) => {
     $("#asn").value = a;
     showAspa(a);
   });
-  const [rpki, pairs] = await Promise.all([
-    getJson("/data/rpki/summary.json"), api("aspa/invalid-pairs?limit=200").catch(() => null), loadPairs().catch(() => null),
-  ]);
+  const [rpki] = await Promise.all([getJson("/data/rpki/summary.json"), loadPairs().catch(() => null)]);
   if (rpki?.aspas) renderTiles(rpki);
-  if (pairs) pairsState.bgpkit = pairs;
+  // BGPKIT is asked only when this portal's own pairs did not load (no call to it on a normal visit).
+  if (!pairsState.own) pairsState.bgpkit = await api("aspa/invalid-pairs?limit=200").catch(() => null);
   renderPairs(); // this portal's own pairs, or BGPKIT's when ours did not load
   if (rpki?.as_of) {
     status.className = "banner";
