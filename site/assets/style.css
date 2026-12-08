@@ -648,6 +648,7 @@ h3.prov-summary { font-size: 1rem; margin-top: 22px; }
 /* Phones past 12 providers: one-line boxes, ASN left and share (or "not seen") right. */
 .aspa-fan .pline .fan-asn { font-size: 11px; text-anchor: start; }
 .aspa-fan .pline .fan-sub { font-size: 10.5px; text-anchor: end; }
+.aspa-fan .more.pline .fan-asn { text-anchor: middle; }
 .aspa-fan.v .cust .fan-name { font-size: 10.5px; }
 .aspa-fan .chip-frame { fill: none; stroke: var(--warn); stroke-dasharray: 3 4; opacity: 0.6; }
 /* Registry tag in the AS box: same colours as .reg-tag. */
@@ -737,3 +738,8 @@ main h2 { scroll-margin-top: 100px; }
 .acct-net h2 { margin: 0 0 4px; font-size: 1.15rem; }
 .acct-net h3 { margin: 12px 0 0; font-size: 1rem; }
 @media (max-width: 600px) { .acct-dl { grid-template-columns: 1fr; } .acct-dl dd { margin-bottom: 6px; } }
+/* ASPA Look Up: search over a long provider table */
+.prov-find { margin: 6px 0 4px; max-width: 420px; }
+.prov-find .field { text-transform: none; letter-spacing: 0; }
+.prov-search { width: 100%; box-sizing: border-box; }
+.prov-verdict { margin: 6px 0; }

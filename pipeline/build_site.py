@@ -114,11 +114,33 @@ def write_alerts_config(api: str, sitekey: str, out: Path) -> bool:
     return True
 
 
+def build_lookup_asns(rpki_out: Path, names: dict) -> bool:
+    """data/rpki/lookup_asns.json, the ASPA Look Up box's suggestions: every AS the Look Up has something for, an
+    ASPA of its own (data/rpki/aspas) or ASPAs that list it as a provider (data/rpki/customers). Same form as
+    data/alerts/asns.json. False when neither was written."""
+    asns: set[int] = set()
+    for sub, key in (("aspas", "aspas"), ("customers", "customers")):
+        for f in (rpki_out / sub).glob("*.json"):
+            try:
+                asns.update(int(a) for a in json.loads(f.read_text())[key])
+            except (OSError, ValueError, KeyError) as e:
+                print(f"warning: {f} unusable for the Look Up suggestions ({e})")
+    asns.discard(0)
+    if not asns:
+        print("warning: no ASPA data; the ASPA Look Up box has no suggestions")
+        return False
+    doc = alerts.suggest_doc(asns, names, now_ist())
+    (rpki_out / "lookup_asns.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
+    print(f"ASPA Look Up: suggestions for {len(doc['asns'])} ASes, {(rpki_out / 'lookup_asns.json').stat().st_size // 1000} kB")
+    return True
+
+
 def build_alerts(args) -> bool:
     """/alerts/ data and Atom feeds (after hygiene and IX tags: one feed per AS with an ASPA, IX notes)."""
     names = asnames.parse(args.asnames.read_bytes().decode("utf-8", errors="replace")) \
         if args.asnames and args.asnames.exists() else {}
     data = args.out / "data"
+    build_lookup_asns(data / "rpki", names)
     try:
         asns = {r[0] for r in json.loads((data / "validation" / "hygiene" / "summary.json").read_text())["asns"]}
     except (OSError, ValueError, KeyError):

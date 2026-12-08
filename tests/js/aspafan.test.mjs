@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FAN, FAN2, FAN_C, FAN_S, FAN_V, fanLayout, fanLayout2, fanLayoutSlim, fanNodes, fanPlan, lineWidth, phoneColumn,
+import { FAN, FAN2, FAN_C, FAN_CAP, FAN_S, FAN_V, capNodes, fanLayout, fanLayout2, fanLayoutSlim, fanNodes, fanPlan, lineWidth, phoneColumn,
   renderFan, splitName }
   from "../../site/assets/aspafan.js";
 
@@ -201,4 +201,16 @@ test("the phone AS box splits its name over two lines at a word break", () => {
   assert.deepEqual(splitName("Bharat Sanchar Nigam Limited Telecom Services", 17), ["Bharat Sanchar", "Nigam Limited…"]);
   assert.deepEqual(splitName("Supercalifragilisticexpialidocious", 10), ["Supercalif", "ragilisti…"]);
   assert.match(phone(renderFan(9829, AS9829)), /data-split="17"[\s\S]*class="fan-name fan-name2"/);
+});
+
+test("capNodes: a large ASPA keeps FAN_CAP listed providers (biggest first) and every missing one", () => {
+  const nodes = [...Array.from({ length: 40 }, (_, i) => ({ asn: i + 1, kind: "seen", share: (i + 1) / 1000 })),
+    ...Array.from({ length: 5 }, (_, i) => ({ asn: 100 + i, kind: "not-seen" })), { asn: 999, kind: "missing", share: 0.2 }];
+  const { nodes: kept, extra } = capNodes(nodes);
+  assert.equal(extra, 45 - FAN_CAP);
+  assert.equal(kept.filter((x) => x.kind !== "missing").length, FAN_CAP);
+  assert.ok(kept.some((x) => x.asn === 999) && kept.some((x) => x.asn === 40) && !kept.some((x) => x.asn === 1));
+  assert.deepEqual(capNodes(nodes.slice(0, 3)), { nodes: nodes.slice(0, 3), extra: 0 });
+  const html = renderFan(1, kept, { extra });
+  assert.match(html, new RegExp(`\\+${extra} more`));
 });

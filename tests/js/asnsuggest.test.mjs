@@ -29,3 +29,9 @@ test("insertAsn: replaces the token, adds a comma at the end", () => {
   assert.deepEqual(insertAsn("9885, 98", tokenAt("9885, 98"), 9829), { value: "9885, AS9829, ", cursor: 14 });
   assert.deepEqual(insertAsn("98, 13335", tokenAt("98, 13335", 2), 9829), { value: "AS9829, 13335", cursor: 6 });
 });
+
+test("suggest: a higher letter minimum (the Look Up box: 4)", () => {
+  assert.deepEqual(suggest(LIST, "clo", 10, new Set(), 4), []);
+  assert.deepEqual(suggest(LIST, "clou", 10, new Set(), 4).map(([a]) => a), [13335]);
+  assert.deepEqual(suggest(LIST, "98", 10, new Set(), 4).map(([a]) => a), [98, 9829, 9885, 98765]);
+});

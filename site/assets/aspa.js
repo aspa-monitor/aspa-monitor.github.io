@@ -11,9 +11,10 @@ import { IX_TAG, fillIx, routeServers } from "./ixrs.js";
 import { TIER1 } from "./peergroups.js";
 import { formatIST } from "./timefmt.js";
 import { showCustomers } from "./aspacustomers.js";
-import { FAN, renderFan, splitName } from "./aspafan.js";
+import { FAN, capNodes, renderFan, splitName } from "./aspafan.js";
 import { download, fanPng } from "./fanpng.js";
 import { whoisButton, wireWhois } from "./whois.js";
+import { attachAsnSuggest, loadAsnList, suggest } from "./asnsuggest.js";
 
 const RADAR = "https://radar.cloudflare.com/routing/aspa-validation?path=";
 
@@ -402,9 +403,10 @@ function providersFan(asn, providers, seen, registry) {
       nodes.push({ asn: o.asn, kind: "missing", share: o.share });
     }
   }
-  const svg = renderFan(asn, nodes, { registry });
+  const { nodes: drawn, extra } = capNodes(nodes); // the table below lists every provider
+  const svg = renderFan(asn, drawn, { registry, extra });
   if (!svg) return "";
-  const key = fanKey(nodes, svg);
+  const key = fanKey(drawn, svg);
   const item = ([cls, text, only]) => `<span class="key-item${only ? ` key-${only}` : ""}"><span class="key-${cls === "box" ? "box" : "line"} ${
     cls}"></span>${text}</span>`;
   return `${svg}<p class="muted small fan-key">${key.map(item).join("")}</p>`;
@@ -489,12 +491,87 @@ function providersTable(asn, providers, seen) {
       ${o ? `<span class="small">by ${int(o.feeds)} of ${int(seen.feeds)} feeds · ${share(o.share)} of the routes AS${esc(asn)} sends upstream</span>` : ""}` };
   };
   const rows = providers.map((p) => ({ p, ...info(p) })).sort((a, b) => a.rank - b.rank || (b.share ?? 0) - (a.share ?? 0) || a.p - b.p);
+  provState = { asn, rows, seen };
   const nSeen = rows.filter((r) => r.rank === 0).length;
+  const big = rows.length > PROV_PAGE;
   return `<p class="prov-summary"><strong>${int(providers.length)} authorised provider${providers.length === 1 ? "" : "s"} as per ASPA records</strong>${seen
     ? ` · <span class="seen-count">${int(nSeen)} seen in our feeds</span>${nSeen < providers.length ? ` · ${int(providers.length - nSeen)} not seen by us` : ""}` : ""}</p>
-    <table class="list stack prov-table"><thead><tr><th>Provider</th><th>In our feeds</th></tr></thead><tbody>${rows.map((r) =>
-      `<tr class="${r.rank === 0 ? "is-seen" : r.rank === 1 ? "not-seen" : ""}"><td data-label="Provider">${asChip(r.p)}</td>
-        <td data-label="In our feeds"><div class="seen-cell">${r.html}</div></td></tr>`).join("")}</tbody></table>`;
+    ${big ? `<div class="prov-find"><label class="field"><span>Is an AS a provider of AS${esc(asn)}?</span>
+      <input type="search" class="prov-search" placeholder="AS number or name" autocomplete="off"></label></div>
+      <p class="prov-verdict small" aria-live="polite" hidden></p>` : ""}
+    <div class="prov-list">${provPageHtml(rows, 1)}</div>`;
+}
+
+// Paging and search for a long provider table (more than PROV_PAGE rows); state of the table on screen.
+const PROV_PAGE = 20;
+let provState = null;
+const provRow = (r) => `<tr class="${r.rank === 0 ? "is-seen" : r.rank === 1 ? "not-seen" : ""}"><td data-label="Provider">${asChip(r.p)}</td>
+  <td data-label="In our feeds"><div class="seen-cell">${r.html}</div></td></tr>`;
+
+/** One page of provider rows as a table, with a pager when there is more than one page. */
+function provPageHtml(rows, page, note = "") {
+  if (!rows.length) return `<p class="muted small">${note || "No provider matches."}</p>`;
+  const pages = Math.max(1, Math.ceil(rows.length / PROV_PAGE)), p = Math.min(Math.max(1, page), pages);
+  const btn = (to, label, off) => `<button type="button" class="pager-btn prov-page" data-page="${to}"${off ? " disabled" : ""}>${label}</button>`;
+  return `<table class="list stack prov-table"><thead><tr><th>Provider</th><th>In our feeds</th></tr></thead><tbody>${
+    rows.slice((p - 1) * PROV_PAGE, p * PROV_PAGE).map(provRow).join("")}</tbody></table>${pages > 1
+    ? `<nav class="pager" aria-label="Provider pages">${btn(p - 1, "‹ Previous", p <= 1)}<span class="muted small">Page ${int(p)} of ${
+      int(pages)}${note ? ` · ${esc(note)}` : ""}</span>${btn(p + 1, "Next ›", p >= pages)}</nav>` : ""}`;
+}
+
+/**
+ * The provider rows matching a search: "13335" / "AS13335" match AS numbers starting with those digits, 2+ letters
+ * match names (names: Map asn -> short name). exact: the AS number typed, when it is a whole number.
+ */
+export function filterProviders(rows, typed, names = new Map()) {
+  const t = String(typed || "").trim().replace(/^as\s*/i, "");
+  if (!t) return { rows, exact: null };
+  if (/^\d+$/.test(t)) return { rows: rows.filter((r) => String(r.p).startsWith(t)), exact: Number(t) };
+  if (t.length < 2) return { rows, exact: null };
+  const q = t.toLowerCase();
+  return { rows: rows.filter((r) => (names.get(r.p) || "").toLowerCase().includes(q)), exact: null };
+}
+
+let provNames = null; // Map asn -> short name of the providers on screen, loaded on the first name search
+async function drawProviders(root, page = 1) {
+  const st = provState, list = root.querySelector(".prov-list"), box = root.querySelector(".prov-search");
+  if (!st || !list) return;
+  const typed = box?.value || "";
+  if (/[a-z]/i.test(typed.replace(/^as\s*\d*$/i, "")) && !provNames) {
+    const asn = st.asn;
+    const pairs = await Promise.all(st.rows.map((r) => asName(r.p).then(({ name }) => [r.p, shortName(name || "")])));
+    if (provState?.asn !== asn) return;
+    provNames = new Map(pairs);
+    if ((box?.value || "") !== typed) return; // typed on meanwhile; that input redraws
+  }
+  const { rows, exact } = filterProviders(st.rows, typed, provNames || new Map());
+  const verdict = root.querySelector(".prov-verdict");
+  if (verdict) {
+    const hit = exact != null && st.rows.find((r) => r.p === exact);
+    const up = exact != null && !hit && st.seen?.all?.find?.((o) => o.asn === exact);
+    verdict.hidden = exact == null;
+    verdict.innerHTML = exact == null ? "" : hit
+      ? `<span class="seen-badge yes">✓</span> AS${esc(exact)} is an authorised provider of AS${esc(st.asn)}${hit.rank === 0
+        ? ", and our feeds see it as an upstream" : hit.rank === 1 ? ", but our feeds don't see it as an upstream" : ""}.`
+      : `<span class="seen-badge no">✗</span> AS${esc(exact)} is not in AS${esc(st.asn)}'s ASPA${up
+        ? `, though our feeds see AS${esc(st.asn)} send routes to it: see "Seen in our feeds, not in the ASPA" below` : ""}.`;
+  }
+  const note = typed.trim() ? `${int(rows.length)} of ${int(st.rows.length)} providers match` : "";
+  list.innerHTML = provPageHtml(rows, page, note);
+  fillChips(list);
+}
+
+function wireProviders(root) {
+  provNames = null;
+  const box = root.querySelector(".prov-search");
+  if (!box) return;
+  box.addEventListener("input", () => drawProviders(root, 1));
+  root.querySelector(".prov-list").addEventListener("click", (e) => {
+    const b = e.target.closest(".prov-page[data-page]");
+    if (!b || b.disabled) return;
+    drawProviders(root, Number(b.dataset.page));
+    root.querySelector(".prov-summary")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 }
 
 // This portal's ASPAs by customer, from its own rpki-client run: one file per asn % 100, loaded once.
@@ -510,6 +587,7 @@ function loadAspa(asn) {
   return aspaShards.get(n).then((d) => ({ aspa: d.aspas?.[asn] || null, withdrawn: d.withdrawn?.[asn] || null }));
 }
 
+const LOOKUP_ASNS = "/data/rpki/lookup_asns.json"; // the Look Up box's suggestions: ASes it has something for
 let lookupNo = 0; // a newer lookup (hash change, click) wins over one still loading
 async function showAspa(asn) {
   const out = $("#aspa-result");
@@ -564,6 +642,7 @@ async function showAspa(asn) {
     </div>`;
     fillChips(out);
     fillFanNames(out);
+    wireProviders(out);
     const png = out.querySelector(".png-btn");
     png?.addEventListener("click", () => {
       png.disabled = true;
@@ -576,9 +655,18 @@ async function showAspa(asn) {
   }
 }
 
-$("#aspa-form").addEventListener("submit", (e) => {
+$("#aspa-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const asn = $("#asn").value.trim().replace(/^as/i, "") || "148000"; // empty box: the example AS
+  let asn = $("#asn").value.trim().replace(/^as\s*/i, "") || "148000"; // empty box: the example AS
+  if (!/^\d+$/.test(asn)) { // a name: the first AS the suggestions would offer
+    const [hit] = suggest(await loadAsnList(LOOKUP_ASNS), asn, 1, new Set(), 4);
+    if (hit) asn = String(hit[0]);
+    else {
+      $("#aspa-result").innerHTML = `<p class="error">No AS with an ASPA, or listed as a provider in one, has a name with
+        "${esc(asn)}". Enter an AS number, for example 148000.</p>`;
+      return;
+    }
+  }
   $("#asn").value = asn;
   history.replaceState(null, "", `#asn=${asn}`);
   showAspa(asn);
@@ -595,6 +683,11 @@ document.addEventListener("click", (e) => {
 
 (async function init() {
   wireWhois();
+  // Suggestions under the box: 2 digits or 4 letters; a pick looks the AS up at once.
+  attachAsnSuggest($("#asn"), { list: LOOKUP_ASNS, minLetters: 4, onPick: (asn) => {
+    history.replaceState(null, "", `#asn=${asn}`);
+    showAspa(String(asn));
+  } });
   const status = $("#aspa-status");
   const hashAsn = (location.hash.match(/asn=(\d+)/) || [])[1];
   if (hashAsn) { $("#asn").value = hashAsn; showAspa(hashAsn); }

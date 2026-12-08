@@ -10,7 +10,9 @@
  * - more than FAN_S.over: seen providers under FAN_S.minShare keep their own line but get a narrow upright box with
  *   no name (ASN and share), in the gaps under one row of named boxes; not-seen ones join them upright when the gaps
  *   have room for all, else they stay chips.
- * Phones get one column with every provider (no "+N more"); past FAN_V.over providers, seen ones under 5% and not-seen
+ * Before any of that, a large ASPA is cut to FAN_CAP providers (capNodes; the rest are counted in "+N more", which
+ * phones show too).
+ * Phones get one column with every drawn provider; past FAN_V.over providers, seen ones under 5% and not-seen
  * ones get one-line boxes without a name. Every AS box (the AS's own too) carries data-whois: a click opens
  * its WHOIS record (whois.js).
  */
@@ -25,6 +27,17 @@ export const FAN_C = { over: 12, w: 66, h: 22, gx: 6, gy: 5, gap: 14, rowsMax: 4
 export const FAN_S = { over: 16, minShare: 0.05, w: 30, h: 74, gx: 6, perGap: 3, rowGap: 30 };
 
 const KIND_RANK = { seen: 0, missing: 1, "not-seen": 2, nodata: 3 };
+/** At most this many providers from the ASPA are drawn; the table below lists them all. */
+export const FAN_CAP = 30;
+
+/** A large ASPA cut for the drawing: every missing provider (seen, not in the ASPA) and the first `cap` listed ones
+ *  (seen by share, then not seen, then no data). Returns {nodes, extra}: extra = listed providers left out. */
+export function capNodes(nodes, cap = FAN_CAP) {
+  const listed = nodes.filter((x) => x.kind !== "missing");
+  if (listed.length <= cap) return { nodes, extra: 0 };
+  const keep = new Set(fanNodes(listed, Infinity).shown.slice(0, cap));
+  return { nodes: nodes.filter((x) => x.kind === "missing" || keep.has(x)), extra: listed.length - cap };
+}
 const quiet = (x) => x.kind === "not-seen" || x.kind === "nodata";
 
 /** Order nodes (seen by share, then missing by share, then not seen). Past FAN.max boxes the smallest seen providers
@@ -175,15 +188,16 @@ const tip = (node) => `<title data-asn="${esc(node.asn)}" data-tail="${esc(SUB[n
 /**
  * SVG markup for the fan, twice: wide screens (.h) and a column for phones (.v); CSS shows one.
  * nodes: [{asn, kind: "seen"|"missing"|"not-seen"|"nodata", share}]. opts.registry: {name, nir} for the tag in the AS
- * box. Name lines (<text class="fan-name" data-asn>) and tooltips (<title data-asn>) are for the caller to fill.
+ * box; opts.extra: providers not passed in (capNodes), added to the "+N more" box. Name lines (<text class="fan-name"
+ * data-asn>) and tooltips (<title data-asn>) are for the caller to fill.
  */
 export function renderFan(asn, nodes, opts = {}) {
   const { shown, more } = fanNodes(nodes);
   if (!shown.length) return "";
-  const plan = fanPlan(nodes);
+  const plan = fanPlan(nodes), extra = opts.extra || 0;
   const h = plan.chips.length || plan.slim.length
-    ? (() => { const m = fanNodes(plan.named); return fanSvg(asn, m.shown, m.more, { ...opts, chips: plan.chips, slim: plan.slim }); })()
-    : fanSvg(asn, shown, more, opts);
+    ? (() => { const m = fanNodes(plan.named); return fanSvg(asn, m.shown, m.more + extra, { ...opts, chips: plan.chips, slim: plan.slim }); })()
+    : fanSvg(asn, shown, more + extra, opts);
   return `<div class="fan-wrap">${h}${phoneSvg(asn, nodes, opts)}</div>`;
 }
 
@@ -309,7 +323,9 @@ function phoneSvg(asn, nodes, opts = {}) {
     y += it.h + (line ? lineGap : gap);
     return it;
   });
-  const colH = y - (items.at(-1)?.line ? lineGap : gap);
+  const moreY = y; // "+N more" (opts.extra) under the column: no line to it
+  if (opts.extra) y += lineH + lineGap;
+  const colH = y - (opts.extra || items.at(-1)?.line ? lineGap : gap);
   const reg = opts.registry?.name, custH = reg ? 78 : 60;
   const height = Math.max(colH, custH) + 4, custY = (height - custH) / 2, mid = (custW + 2 + bx) / 2;
   const spread = Math.min(custH - 14, items.length * 4);
@@ -319,6 +335,11 @@ function phoneSvg(asn, nodes, opts = {}) {
     return `<path class="fan-line ${node.kind}" d="M${custW + 2} ${sy.toFixed(1)} C${mid} ${sy.toFixed(1)} ${mid} ${ey} ${bx} ${ey}" stroke-width="${w.toFixed(1)}"/>`;
   });
   const boxes = items.map(({ node, line, y: by }) => (line ? lineBox(node, bx, by, boxW) : namedBox(node, { x: bx, y: by, w: boxW })));
+  if (opts.extra) {
+    boxes.push(`<g class="fan-box more pline"><title>${opts.extra} more providers: see the table below</title>
+      <rect x="${bx}" y="${moreY}" width="${boxW}" height="${lineH}" rx="6"/>
+      <text class="fan-asn" x="${bx + boxW / 2}" y="${moreY + 17}">+${opts.extra} more ↓</text></g>`);
+  }
   const cx = 2 + custW / 2, tw = reg ? reg.length * 6.4 + 14 : 0;
   const cust = `<g class="fan-box cust" ${whois(asn)}><title>AS${esc(asn)} · click for WHOIS</title>
       <rect x="2" y="${custY}" width="${custW}" height="${custH}" rx="8"/>
