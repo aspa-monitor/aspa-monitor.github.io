@@ -200,6 +200,9 @@ test("the phone AS box splits its name over two lines at a word break", () => {
   assert.deepEqual(splitName("Cogent", 17), ["Cogent", ""]);
   assert.deepEqual(splitName("Bharat Sanchar Nigam Limited Telecom Services", 17), ["Bharat Sanchar", "Nigam Limited…"]);
   assert.deepEqual(splitName("Supercalifragilisticexpialidocious", 10), ["Supercalif", "ragilisti…"]);
+  // A short first word still breaks at the space, never inside the next word (AS153262).
+  assert.deepEqual(splitName("RASHI COMMUNICATION PRIVATE LIMITED", 17), ["RASHI", "COMMUNICATION…"]);
+  assert.deepEqual(splitName("ABC Broadband Services", 17), ["ABC Broadband", "Services"]);
   assert.match(phone(renderFan(9829, AS9829)), /data-split="17"[\s\S]*class="fan-name fan-name2"/);
 });
 

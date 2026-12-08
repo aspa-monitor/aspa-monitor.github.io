@@ -138,7 +138,8 @@ export function phoneColumn(nodes) {
 export function splitName(name, per) {
   const s = String(name || "").trim();
   if (s.length <= per) return [s, ""];
-  const at = (t, max) => { const i = t.lastIndexOf(" ", max); return i >= max / 2 ? i : max; };
+  // Break at the last space that fits; cut inside a word only when its first word is longer than a line.
+  const at = (t, max) => { const i = t.lastIndexOf(" ", max); return i > 0 ? i : max; };
   const cut = at(s, per), rest = s.slice(cut).trim();
   if (rest.length <= per) return [s.slice(0, cut).trim(), rest];
   return [s.slice(0, cut).trim(), `${rest.slice(0, at(rest, per - 1)).replace(/[\s,.;:&(\-]+$/, "")}…`];
